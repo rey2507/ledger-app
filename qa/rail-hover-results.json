@@ -1,0 +1,368 @@
+[
+  {
+    "viewport": "768x1024",
+    "theme": "light",
+    "collapsed": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "set",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "hovered": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "set",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterLeave": {
+      "railW": 76,
+      "railRight": 76,
+      "labelDisplay": "none",
+      "labelW": 0,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "focused": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "set",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterBlur": {
+      "railW": 76,
+      "railRight": 76,
+      "labelDisplay": "none",
+      "labelW": 0,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "titleOnHover": "Transactions",
+    "errors": []
+  },
+  {
+    "viewport": "900x800",
+    "theme": "light",
+    "collapsed": {
+      "railW": 76,
+      "railRight": 76,
+      "labelDisplay": "none",
+      "labelW": 0,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "hovered": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "set",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterLeave": {
+      "railW": 76,
+      "railRight": 76,
+      "labelDisplay": "none",
+      "labelW": 0,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "focused": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "set",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterBlur": {
+      "railW": 76,
+      "railRight": 76,
+      "labelDisplay": "none",
+      "labelW": 0,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "titleOnHover": "Transactions",
+    "errors": []
+  },
+  {
+    "viewport": "900x800",
+    "theme": "dark",
+    "collapsed": {
+      "railW": 76,
+      "railRight": 76,
+      "labelDisplay": "none",
+      "labelW": 0,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "hovered": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "set",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterLeave": {
+      "railW": 76,
+      "railRight": 76,
+      "labelDisplay": "none",
+      "labelW": 0,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "focused": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "set",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterBlur": {
+      "railW": 76,
+      "railRight": 76,
+      "labelDisplay": "none",
+      "labelW": 0,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "titleOnHover": "Transactions",
+    "errors": []
+  },
+  {
+    "viewport": "1023x800",
+    "theme": "light",
+    "collapsed": {
+      "railW": 76,
+      "railRight": 76,
+      "labelDisplay": "none",
+      "labelW": 0,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "hovered": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "set",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterLeave": {
+      "railW": 76,
+      "railRight": 76,
+      "labelDisplay": "none",
+      "labelW": 0,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "focused": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "set",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterBlur": {
+      "railW": 76,
+      "railRight": 76,
+      "labelDisplay": "none",
+      "labelW": 0,
+      "labelInsideRail": true,
+      "mainLeft": 76,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "titleOnHover": "Transactions",
+    "errors": []
+  },
+  {
+    "viewport": "1024x768",
+    "theme": "light",
+    "collapsed": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 240,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "hovered": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 240,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterLeave": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 240,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "focused": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 240,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterBlur": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 240,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "titleOnHover": "Transactions",
+    "errors": []
+  },
+  {
+    "viewport": "1440x900",
+    "theme": "light",
+    "collapsed": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 240,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "hovered": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 240,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterLeave": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 240,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "focused": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 240,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "afterBlur": {
+      "railW": 240,
+      "railRight": 240,
+      "labelDisplay": "block",
+      "labelW": 81,
+      "labelInsideRail": true,
+      "mainLeft": 240,
+      "shadow": "none",
+      "overflowX": 0,
+      "onTop": true
+    },
+    "titleOnHover": "Transactions",
+    "errors": []
+  }
+]

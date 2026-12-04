@@ -1,0 +1,156 @@
+# Phone-first authentication
+
+Indian mobile number (+91) is the account identifier. OTP over SMS is the
+baseline. Truecaller is an optional accelerator behind the same interface, and
+is never required.
+
+## 1. Flow
+
+```
+/login            +91 number  ─────────────► startOtp()  → challenge (HMAC stored)
+/login/code       6-digit code ────────────► verifyChallenge() → resolveAccount() → session
+                  (Truecaller button, only when configured)
+/welcome          name, business name, language (all optional, skippable)
+```
+
+Sign-up and sign-in are the same call. A verified number that has no account
+gets one, with a starter workspace (cash + bank accounts, sales/purchases/rent
+categories) so `sessions.active_business_id` is always a real tenant. An
+existing number resolves to its existing account — the unique index on
+`phone_identities.phone_e164` is the duplicate-account guard, and a race between
+two signups leaves exactly one account.
+
+Multi-tenancy and roles are unchanged: a session resolves a membership, and
+every action re-checks the role. Existing email/password accounts still work at
+`/login/password` and can attach a phone from Settings.
+
+## 2. Providers
+
+### OTP SMS (India)
+
+Every SMS sender must complete DLT registration before an operator will deliver
+anything: Principal Entity registration, an assigned 6-character header, and a
+registered content template (TRAI, TCCCPR 2018). A provider accepts the API call
+without these and the message is silently dropped, so `configured` checks the
+DLT values as well as the API key.
+
+| Provider | Published India price (2026) | Notes |
+| --- | --- | --- |
+| MSG91 | ₹0.25 (5k) → ₹0.18 (30k) → ₹0.16 (9.6L) | default; SendOTP API, template + header parameters |
+| 2Factor | ₹0.165–0.18 per delivered OTP | OTP-focused, voice fallback, DND delivery |
+| Kaleyra | ~₹0.18, quote-based | `template_id` mandatory for India |
+| Gupshup | quote-based | — |
+| Twilio | $0.0832 (≈₹7.9) international route | works, but ~30× the domestic price |
+
+Prices exclude 18% GST. The real cost per login is higher than per message
+because of resends — the resend cooldown (60 s) and per-number cap (5/hour)
+exist partly for that reason.
+
+Chosen default: **MSG91**, because it publishes Indian per-message pricing, has a
+dedicated OTP API with template/header support, and is the cheapest credible
+route at small volume. Swappable through `KHATA_SMS_PROVIDER=twilio`.
+
+### Truecaller
+
+Truecaller's mobile-website product has no JavaScript bundle. It is a custom
+scheme deep link (`truecallersdk://truesdk/web_verify`) carrying a partner key
+and a `requestNonce`, followed by a **POST callback** from Truecaller's servers
+and a server-side profile fetch with the returned access token. It is Android
+browsers only, and a partner key bound to the domain and callback URL is
+required; there is no self-serve credential.
+
+The full verified contract, including what Truecaller does *not* document, is in
+[`truecaller-integration.md`](./truecaller-integration.md). What matters here:
+
+- `TRUECALLER_PARTNER_KEY` is the only switch. Without it
+  `truecallerStatus().available` is false, the button is not rendered anywhere,
+  and OTP is the only path. There is no exchange URL to configure: the profile
+  endpoint arrives in each callback and is validated against `*.truecaller.com`.
+- The callback is server-to-server, so the browser that started the flow is
+  bound to the request by a separate HttpOnly cookie (`khata_tc`); only that
+  browser can turn a completed verification into a session, once.
+- The number is read only from Truecaller's profile API response, never from a
+  client-supplied field. A Truecaller display name is not stored at all, so it
+  can never be mistaken for verified business information.
+
+**Not verified:** no partner key exists for this deployment, so no real approval
+has ever run. The deep-link, callback, replay, expiry and session paths are
+tested locally; the button stays hidden rather than pretending to work.
+
+## 3. Security model
+
+- **OTP storage:** never plaintext. `HMAC-SHA256(pepper, salt:code)` with a
+  per-challenge salt and a server pepper (`KHATA_OTP_PEPPER`, ≥16 chars; absent
+  in production the endpoint refuses instead of using a default). 6 digits,
+  5-minute expiry, single use, 5 attempts.
+- **Attempt accounting:** the counter is incremented atomically *before* the
+  comparison, only while the challenge is open, so a parallel burst cannot
+  exceed the cap. Comparison is constant time.
+- **Abuse limits:** DB-backed counters (`auth_throttle`) — 1 send/60 s per
+  number, 5 sends/hour per number, 20/hour per IP, verify-failure cap per IP. An
+  in-memory limiter would be per-isolate on Workers and therefore useless.
+- **Enumeration:** `startOtp` never looks up whether an account exists, and
+  sign-up/sign-in share one response shape. Recovery likewise writes its request
+  before sending anything, so the response does not depend on the old number
+  having an account.
+- **Sessions:** opaque random token in an httpOnly, SameSite=Lax, Secure cookie;
+  only its SHA-256 is stored. Sessions are listed in Settings with device label,
+  IP and last seen, and revoking one deletes the row (scoped to the owner).
+- **SIM loss / recovery:** two factors — a printed one-time recovery code
+  (HMAC-stored, 10 per account) and control of a *new* number (OTP). Recovery
+  moves the identity, revokes every session, and writes an audit event. The old
+  number is never contacted because it is gone.
+- **Phone change (signed in):** OTP on the new number, identity replaced in one
+  batch with revoking all other sessions. A database trigger forbids reassigning
+  an identity by UPDATE, so a takeover cannot rewrite history silently.
+- **Auditability:** sign-in (with method and whether the account was new),
+  phone change, recovery, recovery-code issuance, onboarding — all in
+  `audit_events`, scoped to the tenant.
+- **Tenant isolation:** unchanged and enforced by membership checks plus the
+  existing schema triggers.
+
+## 4. Configuration
+
+| Variable | Purpose |
+| --- | --- |
+| `KHATA_OTP_PEPPER` | **required in production**; keys the OTP and recovery hashes |
+| `KHATA_SMS_PROVIDER` | `msg91` (default), `twilio`, `console` |
+| `MSG91_AUTH_KEY`, `MSG91_OTP_TEMPLATE_ID`, `KHATA_DLT_HEADER`, `KHATA_DLT_ENTITY_ID` | MSG91 + DLT |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Twilio |
+| `TRUECALLER_PARTNER_KEY`, `TRUECALLER_PARTNER_NAME` | optional one-tap (Web app key) |
+| `KHATA_ALLOW_CONSOLE_SMS=1` | development only: write codes to `.logs/otp-dev.txt` (0600) |
+
+## 5. What has been verified, and what has not
+
+Verified on the Node preview (real browser, Chromium):
+
+- `+91` entry → OTP challenge → 6-digit verification → `/welcome` → dashboard.
+- New account created with **no email and no password**, own business, owner
+  membership, session bound to that business, schema v5, onboarding audit event.
+- Welcome screen updated the person's name, renamed the business, switched the
+  interface to Hindi, and the dashboard rendered in Hindi.
+- Duplicate number rejected by the unique index.
+- OTP challenge stored hashed, consumed after one successful attempt.
+
+Truecaller, server side only (dummy local key, no real credential):
+
+- The documented deep link is built with the right nonce, locale, `ttl` and
+  `skipOption`; the button renders only on Android and only when a key exists.
+- `qa/truecaller-flow.cjs` — 32/32: callback handshake/rejection/expiry, SSRF
+  refusal, replay refusal, browser binding, single-use claim, session issuance,
+  one account per number, `method:"truecaller"` audit.
+- A bogus token was rejected by Truecaller's **real** profile API (HTTP 401).
+
+Not verified:
+
+- A real Truecaller consent sheet, approval and callback on a deployed origin.
+- Real SMS delivery (no provider credentials; the development sender was used).
+- Truecaller one-tap with a real partner key on a physical Android device — the
+  remaining gate, not something a mock can stand in for.
+- Recovery, phone change and device revocation were implemented and type-check
+  clean, but not exercised end to end in a browser.
+- The published D1 deployment has **not** been redeployed with schema v5; it
+  still serves the previous build. A deploy will run the additive v5 DDL once
+  and set `schema_meta` to 5. `/login` will honestly report that SMS is not
+  configured until provider secrets are set, and will show no Truecaller button
+  until `TRUECALLER_PARTNER_KEY` is present on that environment.

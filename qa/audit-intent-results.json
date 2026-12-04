@@ -1,0 +1,62 @@
+[
+  {
+    "message": "Rahul ne kitna dena hai?",
+    "expectation": "Rahul owes me (receivable), named party",
+    "intent": "none",
+    "answer": "fallback: 'I can help with...' (no action taken)"
+  },
+  {
+    "message": "Maine Rahul ko kitna dena hai?",
+    "expectation": "I owe Rahul (payable), named party",
+    "intent": "none",
+    "answer": "fallback: 'I can help with...' (no action taken)"
+  },
+  {
+    "message": "Aaj kitna paisa aaya?",
+    "expectation": "today's receipts",
+    "intent": "none",
+    "answer": "fallback: 'I can help with...' (no action taken)"
+  },
+  {
+    "message": "Maine kal kitna kharcha kiya?",
+    "expectation": "yesterday's spend",
+    "intent": "none",
+    "answer": "fallback: 'I can help with...' (no action taken)"
+  },
+  {
+    "message": "Amit ne payment kar diya kya?",
+    "expectation": "did Amit pay? (specific txn lookup)",
+    "intent": "none",
+    "answer": "fallback: 'I can help with...' (no action taken)"
+  },
+  {
+    "message": "Maine 5000 apne dusre account mein transfer kiye.",
+    "expectation": "record internal transfer",
+    "intent": "none",
+    "answer": "fallback: 'I can help with...' (no action taken)"
+  },
+  {
+    "message": "Ye personal kharcha tha.",
+    "expectation": "reclassify previous expense as personal",
+    "intent": "none",
+    "answer": "fallback: 'I can help with...' (no action taken)"
+  },
+  {
+    "message": "Mujhe pichle mahine ke unpaid payments dikhao.",
+    "expectation": "last month's unpaid payments",
+    "intent": "month",
+    "answer": "answer.month (last 30 days received/paid/net)"
+  },
+  {
+    "message": "Rahul ko 2000 diye the, galat entry ho gayi.",
+    "expectation": "correct a wrong entry",
+    "intent": "none",
+    "answer": "fallback: 'I can help with...' (no action taken)"
+  },
+  {
+    "message": "Mujhe samajh nahi aa raha mera business kitna kama raha hai.",
+    "expectation": "profit / profitability",
+    "intent": "greeting",
+    "answer": "answer.greeting"
+  }
+]

@@ -1,0 +1,86 @@
+/*
+ * Ledger App service worker.
+ *
+ * This app is a server-rendered, authenticated ledger: every HTML document and
+ * every API response depends on the signed-in session and can contain private
+ * financial data. So the worker deliberately caches *only* the public icon set
+ * and the manifest. It never stores documents, RSC payloads, API responses or
+ * anything fetched with the session cookie — not on install, not at runtime.
+ *
+ * That means: no stale balances, no cross-account leakage after sign-out, and
+ * no offline access to someone else's data. The trade-off is that signed-out
+ * offline use shows the browser's network error instead of a cached shell.
+ */
+
+const CACHE = "ledger-static-v1";
+
+// Public, session-independent files only.
+const PRECACHE = [
+  "/manifest.webmanifest",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/apple-touch-icon.png",
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      await Promise.all(
+        PRECACHE.map(async (url) => {
+          try {
+            // Bypass the HTTP cache so a new worker never precaches stale bytes.
+            await cache.add(new Request(url, { cache: "reload" }));
+          } catch {
+            // A missing optional asset must not fail the whole install.
+          }
+        }),
+      );
+      await self.skipWaiting();
+    })(),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)));
+      await self.clients.claim();
+    })(),
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
+
+  // Documents, API routes and RSC/payload requests are never served from cache.
+  if (request.mode === "navigate" || request.destination === "document") return;
+  if (url.pathname.startsWith("/api/")) return;
+
+  const isPublicStatic =
+    url.pathname.startsWith("/icons/") || url.pathname === "/manifest.webmanifest";
+  if (!isPublicStatic) return;
+
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok && response.type === "basic") {
+        cache.put(request, response.clone()).catch(() => {});
+      }
+      return response;
+    })(),
+  );
+});

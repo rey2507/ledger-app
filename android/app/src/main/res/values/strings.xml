@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Ledger SMS</string>
+
+    <string name="disclosure_title">Turn bank messages into payments you review</string>
+    <string name="disclosure_body">Ledger App can read new transaction messages sent by your bank or payment app and prepare a payment for you to confirm in the web app. It never posts anything without you.\n\nWhat is accessed: the sender, time and text of new bank transaction messages. That is all. Messages are filtered on this phone; OTPs, passwords, promotions, personal conversations and the rest of your inbox are never read, stored or uploaded.\n\nWhat it is used for: detecting money received and paid for your business ledger. SMS data is never sold, used for advertising, or used to train a model. You can pause, disconnect or delete stored message text at any time.</string>
+    <string name="disclosure_hindi">यह सुविधा केवल बैंक के लेन-देन संदेश पढ़ती है। ओटीपी, पासवर्ड और निजी बातचीत कभी नहीं पढ़ी जाती। कोई भुगतान आपकी मंज़ूरी के बिना दर्ज नहीं होता।</string>
+    <string name="disclosure_check">I understand what Ledger App will access and why.</string>
+    <string name="continue_label">Continue</string>
+    <string name="back">Back</string>
+
+    <string name="pair_title">Connect to your ledger</string>
+    <string name="pair_hint">In Ledger App on the web, open Bank SMS, choose “Add an Android phone”, and enter the code it shows.</string>
+    <string name="server_url">Ledger App address</string>
+    <string name="pairing_code">Pairing code</string>
+    <string name="phone_name">Phone name</string>
+    <string name="connect">Connect this phone</string>
+    <string name="connecting">Connecting…</string>
+    <string name="pair_failed">Could not connect. Check the address and the code, then try again.</string>
+
+    <string name="permission_title">Allow SMS access</string>
+    <string name="permission_body">Android will now ask for permission to receive SMS. Ledger App uses it only to detect bank transaction messages. If you say no, you can still paste messages in the web app.</string>
+    <string name="permission_denied">SMS access was not granted. Tracking is off. You can paste bank messages in Ledger App on the web instead.</string>
+
+    <string name="home_title">Bank SMS tracking</string>
+    <string name="connected_to">Connected to %1$s</string>
+    <string name="status_permission">SMS permission: %1$s</string>
+    <string name="status_last_sync">Last sync: %1$s</string>
+    <string name="status_never">never</string>
+    <string name="status_queued">%1$d message(s) waiting to upload</string>
+    <string name="pause">Pause tracking</string>
+    <string name="resume">Resume tracking</string>
+    <string name="disconnect">Disconnect this phone</string>
+    <string name="disconnect_hint">Disconnecting removes the token from this phone. Revoke the device in the web app as well to stop uploads on the server.</string>
+    <string name="review_on_web">Open Ledger App on the web to review matched and unmatched payments.</string>
+
+    <string name="detected_title">Recently detected</string>
+    <string name="detected_empty">No bank transaction messages have been detected yet.</string>
+    <string name="privacy_footer">Only bank transaction messages are read. OTPs and personal messages are never processed.</string>
+
+    <string name="paused_notice">Tracking is paused. New messages are not queued.</string>
+</resources>

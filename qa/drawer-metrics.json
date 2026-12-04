@@ -1,0 +1,1491 @@
+{
+  "report": {
+    "320-light": {
+      "viewport": {
+        "w": 320,
+        "h": 568
+      },
+      "panel": {
+        "w": 264,
+        "h": 568,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 263,
+        "h": 337,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 337,
+        "clientHeight": 337
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 209,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 74,
+          "h": 44,
+          "x": 16,
+          "y": 445,
+          "pressed": "true"
+        },
+        {
+          "text": "Dark",
+          "w": 74,
+          "h": 44,
+          "x": 94,
+          "y": 445,
+          "pressed": "false"
+        },
+        {
+          "text": "System",
+          "w": 74,
+          "h": 44,
+          "x": 173,
+          "y": 445,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 239,
+        "h": 52,
+        "x": 12,
+        "y": 506,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.234913 -0.0184044 0.00258811 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 568,
+      "dir": "ltr",
+      "theme": "light"
+    },
+    "360-light": {
+      "viewport": {
+        "w": 360,
+        "h": 740
+      },
+      "panel": {
+        "w": 288,
+        "h": 740,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 287,
+        "h": 509,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 509,
+        "clientHeight": 509
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 82,
+          "h": 44,
+          "x": 16,
+          "y": 617,
+          "pressed": "true"
+        },
+        {
+          "text": "Dark",
+          "w": 82,
+          "h": 44,
+          "x": 102,
+          "y": 617,
+          "pressed": "false"
+        },
+        {
+          "text": "System",
+          "w": 82,
+          "h": 44,
+          "x": 189,
+          "y": 617,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 263,
+        "h": 52,
+        "x": 12,
+        "y": 678,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.234913 -0.0184044 0.00258811 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 740,
+      "dir": "ltr",
+      "theme": "light"
+    },
+    "375-light": {
+      "viewport": {
+        "w": 375,
+        "h": 667
+      },
+      "panel": {
+        "w": 288,
+        "h": 667,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 287,
+        "h": 436,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 436,
+        "clientHeight": 436
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 82,
+          "h": 44,
+          "x": 16,
+          "y": 544,
+          "pressed": "true"
+        },
+        {
+          "text": "Dark",
+          "w": 82,
+          "h": 44,
+          "x": 102,
+          "y": 544,
+          "pressed": "false"
+        },
+        {
+          "text": "System",
+          "w": 82,
+          "h": 44,
+          "x": 189,
+          "y": 544,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 263,
+        "h": 52,
+        "x": 12,
+        "y": 605,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.234913 -0.0184044 0.00258811 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 667,
+      "dir": "ltr",
+      "theme": "light"
+    },
+    "390-light": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "panel": {
+        "w": 288,
+        "h": 844,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 287,
+        "h": 613,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 613,
+        "clientHeight": 613
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 82,
+          "h": 44,
+          "x": 16,
+          "y": 721,
+          "pressed": "true"
+        },
+        {
+          "text": "Dark",
+          "w": 82,
+          "h": 44,
+          "x": 102,
+          "y": 721,
+          "pressed": "false"
+        },
+        {
+          "text": "System",
+          "w": 82,
+          "h": 44,
+          "x": 189,
+          "y": 721,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 263,
+        "h": 52,
+        "x": 12,
+        "y": 782,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.234913 -0.0184044 0.00258811 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 844,
+      "dir": "ltr",
+      "theme": "light"
+    },
+    "430-light": {
+      "viewport": {
+        "w": 430,
+        "h": 932
+      },
+      "panel": {
+        "w": 288,
+        "h": 932,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 287,
+        "h": 701,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 701,
+        "clientHeight": 701
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 82,
+          "h": 44,
+          "x": 16,
+          "y": 809,
+          "pressed": "true"
+        },
+        {
+          "text": "Dark",
+          "w": 82,
+          "h": 44,
+          "x": 102,
+          "y": 809,
+          "pressed": "false"
+        },
+        {
+          "text": "System",
+          "w": 82,
+          "h": 44,
+          "x": 189,
+          "y": 809,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 263,
+        "h": 52,
+        "x": 12,
+        "y": 870,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.234913 -0.0184044 0.00258811 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 932,
+      "dir": "ltr",
+      "theme": "light"
+    },
+    "600-light": {
+      "viewport": {
+        "w": 600,
+        "h": 960
+      },
+      "panel": {
+        "w": 288,
+        "h": 960,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 287,
+        "h": 729,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 729,
+        "clientHeight": 729
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 82,
+          "h": 44,
+          "x": 16,
+          "y": 837,
+          "pressed": "true"
+        },
+        {
+          "text": "Dark",
+          "w": 82,
+          "h": 44,
+          "x": 102,
+          "y": 837,
+          "pressed": "false"
+        },
+        {
+          "text": "System",
+          "w": 82,
+          "h": 44,
+          "x": 189,
+          "y": 837,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 263,
+        "h": 52,
+        "x": 12,
+        "y": 898,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.234913 -0.0184044 0.00258811 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 960,
+      "dir": "ltr",
+      "theme": "light"
+    },
+    "320-dark": {
+      "viewport": {
+        "w": 320,
+        "h": 568
+      },
+      "panel": {
+        "w": 264,
+        "h": 568,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 263,
+        "h": 337,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 337,
+        "clientHeight": 337
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 209,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 74,
+          "h": 44,
+          "x": 16,
+          "y": 445,
+          "pressed": "false"
+        },
+        {
+          "text": "Dark",
+          "w": 74,
+          "h": 44,
+          "x": 94,
+          "y": 445,
+          "pressed": "true"
+        },
+        {
+          "text": "System",
+          "w": 74,
+          "h": 44,
+          "x": 173,
+          "y": 445,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 239,
+        "h": 52,
+        "x": 12,
+        "y": 506,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.945071 -0.00937954 0.00548923 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 568,
+      "dir": "ltr",
+      "theme": "dark"
+    },
+    "360-dark": {
+      "viewport": {
+        "w": 360,
+        "h": 740
+      },
+      "panel": {
+        "w": 288,
+        "h": 740,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 287,
+        "h": 509,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 509,
+        "clientHeight": 509
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 82,
+          "h": 44,
+          "x": 16,
+          "y": 617,
+          "pressed": "false"
+        },
+        {
+          "text": "Dark",
+          "w": 82,
+          "h": 44,
+          "x": 102,
+          "y": 617,
+          "pressed": "true"
+        },
+        {
+          "text": "System",
+          "w": 82,
+          "h": 44,
+          "x": 189,
+          "y": 617,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 263,
+        "h": 52,
+        "x": 12,
+        "y": 678,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.945071 -0.00937954 0.00548923 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 740,
+      "dir": "ltr",
+      "theme": "dark"
+    },
+    "375-dark": {
+      "viewport": {
+        "w": 375,
+        "h": 667
+      },
+      "panel": {
+        "w": 288,
+        "h": 667,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 287,
+        "h": 436,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 436,
+        "clientHeight": 436
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 82,
+          "h": 44,
+          "x": 16,
+          "y": 544,
+          "pressed": "false"
+        },
+        {
+          "text": "Dark",
+          "w": 82,
+          "h": 44,
+          "x": 102,
+          "y": 544,
+          "pressed": "true"
+        },
+        {
+          "text": "System",
+          "w": 82,
+          "h": 44,
+          "x": 189,
+          "y": 544,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 263,
+        "h": 52,
+        "x": 12,
+        "y": 605,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.945071 -0.00937954 0.00548923 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 667,
+      "dir": "ltr",
+      "theme": "dark"
+    },
+    "390-dark": {
+      "viewport": {
+        "w": 390,
+        "h": 844
+      },
+      "panel": {
+        "w": 288,
+        "h": 844,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 287,
+        "h": 613,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 613,
+        "clientHeight": 613
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 82,
+          "h": 44,
+          "x": 16,
+          "y": 721,
+          "pressed": "false"
+        },
+        {
+          "text": "Dark",
+          "w": 82,
+          "h": 44,
+          "x": 102,
+          "y": 721,
+          "pressed": "true"
+        },
+        {
+          "text": "System",
+          "w": 82,
+          "h": 44,
+          "x": 189,
+          "y": 721,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 263,
+        "h": 52,
+        "x": 12,
+        "y": 782,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.945071 -0.00937954 0.00548923 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 844,
+      "dir": "ltr",
+      "theme": "dark"
+    },
+    "430-dark": {
+      "viewport": {
+        "w": 430,
+        "h": 932
+      },
+      "panel": {
+        "w": 288,
+        "h": 932,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 287,
+        "h": 701,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 701,
+        "clientHeight": 701
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 82,
+          "h": 44,
+          "x": 16,
+          "y": 809,
+          "pressed": "false"
+        },
+        {
+          "text": "Dark",
+          "w": 82,
+          "h": 44,
+          "x": 102,
+          "y": 809,
+          "pressed": "true"
+        },
+        {
+          "text": "System",
+          "w": 82,
+          "h": 44,
+          "x": 189,
+          "y": 809,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 263,
+        "h": 52,
+        "x": 12,
+        "y": 870,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.945071 -0.00937954 0.00548923 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 932,
+      "dir": "ltr",
+      "theme": "dark"
+    },
+    "600-dark": {
+      "viewport": {
+        "w": 600,
+        "h": 960
+      },
+      "panel": {
+        "w": 288,
+        "h": 960,
+        "x": 0,
+        "y": 0
+      },
+      "docOverflow": 0,
+      "bodyOverflow": "hidden",
+      "nav": {
+        "w": 287,
+        "h": 729,
+        "x": 0,
+        "y": 73,
+        "scrollHeight": 729,
+        "clientHeight": 729
+      },
+      "items": [
+        {
+          "text": "Overview",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Transactions",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Customers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Suppliers",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Accounts",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Reports",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        },
+        {
+          "text": "Settings",
+          "h": 44,
+          "labelShown": true,
+          "labelClipped": false
+        }
+      ],
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "appearance": [
+        {
+          "text": "Light",
+          "w": 82,
+          "h": 44,
+          "x": 16,
+          "y": 837,
+          "pressed": "false"
+        },
+        {
+          "text": "Dark",
+          "w": 82,
+          "h": 44,
+          "x": 102,
+          "y": 837,
+          "pressed": "true"
+        },
+        {
+          "text": "System",
+          "w": 82,
+          "h": 44,
+          "x": 189,
+          "y": 837,
+          "pressed": "false"
+        }
+      ],
+      "account": {
+        "w": 263,
+        "h": 52,
+        "x": 12,
+        "y": 898,
+        "label": "Account settings: Meera Raghavan, owner",
+        "href": "/settings",
+        "text": "MR Meera Raghavan Owner · Account settings"
+      },
+      "brand": {
+        "text": "Kaveri Electricals",
+        "clipped": false
+      },
+      "backdrop": {
+        "bg": "oklab(0.945071 -0.00937954 0.00548923 / 0.15)",
+        "blur": "blur(1px)"
+      },
+      "focus": "Close menu",
+      "devIndicator": false,
+      "footerBottom": 960,
+      "dir": "ltr",
+      "theme": "dark"
+    }
+  },
+  "afterDark": {
+    "theme": "dark",
+    "bg": "rgb(13, 19, 16)",
+    "drawerX": 0,
+    "drawerVisible": "auto"
+  },
+  "accountNav": {
+    "url": "http://127.0.0.1:3000/settings",
+    "heading": "Settings"
+  },
+  "navResult": {
+    "url": "http://127.0.0.1:3000/transactions",
+    "menuAriaHidden": "true"
+  },
+  "escResult": {
+    "x": -288,
+    "ariaHidden": "true"
+  },
+  "closed": {
+    "inert": true,
+    "overflow": "visible",
+    "docOverflow": 0
+  },
+  "shortScreen": {
+    "navScrollable": false,
+    "nav": {
+      "scrollHeight": 337,
+      "clientHeight": 337
+    },
+    "footerFullyVisible": true,
+    "appearance": {
+      "top": 441,
+      "bottom": 493,
+      "visible": true
+    },
+    "settings": {
+      "top": 354,
+      "bottom": 398,
+      "visible": true
+    },
+    "account": {
+      "top": 506,
+      "bottom": 558,
+      "visible": true
+    }
+  },
+  "errors": []
+}

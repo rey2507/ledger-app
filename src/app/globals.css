@@ -1,0 +1,359 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-instrument), var(--font-mukta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-editorial), var(--font-mukta), Georgia, "Times New Roman", serif;
+
+  --color-paper: #f3f5f0;
+  --color-surface: #ffffff;
+  --color-sunken: #eceee6;
+  --color-ink: #15211d;
+  --color-ink-soft: #4f5d56;
+  --color-ink-faint: #7b8881;
+  --color-line: #e1e4da;
+  --color-line-strong: #cbd1c3;
+  --color-brand: #0f4a3f;
+  --color-brand-hover: #0b3a31;
+  --color-brand-soft: #e7efea;
+  --color-brand-solid: #0f4a3f;
+  --color-brand-solid-hover: #0b3a31;
+  --color-accent: #b46f12;
+  --color-accent-ink: #7c4c07;
+  --color-accent-soft: #fbf0dc;
+  --color-positive: #1c6b4a;
+  --color-positive-soft: #e6f1ea;
+  --color-negative: #a2382c;
+  --color-negative-soft: #f8e9e6;
+
+  --radius-panel: 0.875rem;
+  --radius-field: 0.5625rem;
+
+  --shadow-panel: 0 1px 2px 0 rgb(21 33 29 / 0.05);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    scroll-padding-top: 5rem;
+  }
+
+  /* Touch devices get finger-sized controls without changing desktop density. */
+  @media (pointer: coarse) {
+    .field,
+    input.field,
+    select.field,
+    textarea.field {
+      min-height: 44px;
+    }
+
+    .btn-primary,
+    .btn-secondary {
+      min-height: 42px;
+    }
+
+    nav a {
+      min-height: 44px;
+    }
+  }
+
+  body {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--color-brand);
+    color: #fff;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+  }
+
+  /* Numbers in a ledger line up. */
+  .nums {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .field {
+    width: 100%;
+    border-radius: var(--radius-field);
+    border: 1px solid var(--color-line-strong);
+    background-color: var(--color-surface);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9375rem;
+    color: var(--color-ink);
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .field::placeholder {
+    color: color-mix(in srgb, var(--color-ink-faint) 80%, transparent);
+  }
+
+  .field:hover {
+    border-color: color-mix(in srgb, var(--color-line-strong) 70%, var(--color-ink-faint));
+  }
+
+  .field:focus {
+    border-color: var(--color-brand);
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand) 14%, transparent);
+  }
+
+  .field[aria-invalid="true"] {
+    border-color: var(--color-negative);
+  }
+
+  .label {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--color-ink-soft);
+  }
+
+  .hint {
+    margin-top: 0.375rem;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--color-ink-faint);
+  }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-field);
+    background-color: var(--color-brand-solid);
+    padding: 0.5625rem 0.9375rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #fff;
+    transition: background-color 140ms ease;
+  }
+
+  .btn-primary:hover {
+    background-color: var(--color-brand-solid-hover);
+  }
+
+  .btn-primary:disabled {
+    opacity: 0.6;
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-field);
+    border: 1px solid var(--color-line-strong);
+    background-color: var(--color-surface);
+    padding: 0.5rem 0.875rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--color-ink);
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+
+  .btn-secondary:hover {
+    background-color: var(--color-sunken);
+  }
+
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    border-radius: var(--radius-field);
+    padding: 0.375rem 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--color-ink-soft);
+  }
+
+  .btn-ghost:hover {
+    background-color: var(--color-sunken);
+    color: var(--color-ink);
+  }
+
+  .panel {
+    border-radius: var(--radius-panel);
+    border: 1px solid var(--color-line);
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-panel);
+  }
+
+  .rule-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .rule-table th {
+    padding: 0.625rem 1rem;
+    text-align: start;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--color-ink-faint);
+    border-bottom: 1px solid var(--color-line);
+    white-space: nowrap;
+  }
+
+  .rule-table td {
+    padding: 0.8125rem 1rem;
+    border-bottom: 1px solid var(--color-line);
+    font-size: 0.875rem;
+    vertical-align: middle;
+  }
+
+  .rule-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .rule-table tbody tr {
+    transition: background-color 120ms ease;
+  }
+
+  .rule-table tbody tr:hover {
+    background-color: color-mix(in srgb, var(--color-paper) 60%, var(--color-surface));
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Themes
+   Unlayered on purpose: these overrides must beat the @theme defaults.
+   "system" follows the device; light and dark are explicit choices.
+--------------------------------------------------------------------------- */
+
+/* ---------------------------------------------------------------------------
+   Overlay layers
+   One scale for every surface that floats above the page; a higher number
+   sits closer to the reader. The drawer is intentionally above the assistant
+   so a hand-over can never show one through the other, and dialogs sit above
+   both because they are the most interruptive surface. The assistant launcher
+   is removed while the drawer is open, and opening either surface closes the
+   other, so they never share the same screen edge.
+--------------------------------------------------------------------------- */
+
+:root {
+  color-scheme: light;
+  --layer-header: 20;
+  --layer-rail: 30;
+  --layer-assistant: 40;
+  --layer-drawer: 50;
+  --layer-dialog: 60;
+  --layer-skip: 70;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #0d1310;
+  --color-surface: #151d18;
+  --color-sunken: #1c2620;
+  --color-ink: #e8efe9;
+  --color-ink-soft: #a6b4ac;
+  --color-ink-faint: #8b9a92;
+  --color-line: #25322b;
+  --color-line-strong: #36453c;
+  --color-brand: #8ed6b5;
+  --color-brand-hover: #b0e6cb;
+  --color-brand-soft: #17312a;
+  --color-brand-solid: #1f7a5f;
+  --color-brand-solid-hover: #1a6650;
+  --color-accent: #d9a25a;
+  --color-accent-ink: #f0c68c;
+  --color-accent-soft: #2a2114;
+  --color-positive: #7ad4a8;
+  --color-positive-soft: #142a20;
+  --color-negative: #f09a8d;
+  --color-negative-soft: #2c1a17;
+  --shadow-panel: 0 1px 2px 0 rgb(0 0 0 / 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="system"] {
+    color-scheme: dark;
+    --color-paper: #0d1310;
+    --color-surface: #151d18;
+    --color-sunken: #1c2620;
+    --color-ink: #e8efe9;
+    --color-ink-soft: #a6b4ac;
+    --color-ink-faint: #8b9a92;
+    --color-line: #25322b;
+    --color-line-strong: #36453c;
+    --color-brand: #8ed6b5;
+    --color-brand-hover: #b0e6cb;
+    --color-brand-soft: #17312a;
+    --color-brand-solid: #1f7a5f;
+    --color-brand-solid-hover: #1a6650;
+    --color-accent: #d9a25a;
+    --color-accent-ink: #f0c68c;
+    --color-accent-soft: #2a2114;
+    --color-positive: #7ad4a8;
+    --color-positive-soft: #142a20;
+    --color-negative: #f09a8d;
+    --color-negative-soft: #2c1a17;
+    --shadow-panel: 0 1px 2px 0 rgb(0 0 0 / 0.45);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Right-to-left locales
+   The page direction mirrors the layout, but a block's own text should keep
+   the reading direction of its first word. Without this, an English fallback
+   line in an RTL page drops its final full stop at the start of the line and
+   moves a leading number ("13 of 41 entries") to the end.
+--------------------------------------------------------------------------- */
+
+[dir="rtl"] p,
+[dir="rtl"] h1,
+[dir="rtl"] h2,
+[dir="rtl"] h3,
+[dir="rtl"] summary,
+[dir="rtl"] label,
+[dir="rtl"] li,
+[dir="rtl"] th,
+[dir="rtl"] td {
+  unicode-bidi: plaintext;
+}
+
+/* iOS Safari zooms the page when a focused control is smaller than 16px. */
+@media (max-width: 639px) {
+  .field,
+  input.field,
+  select.field,
+  textarea.field,
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}

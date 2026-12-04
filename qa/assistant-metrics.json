@@ -1,0 +1,1279 @@
+[
+  {
+    "width": 320,
+    "height": 568,
+    "theme": "light",
+    "responsive": "mobile",
+    "errors": [],
+    "drawer": {
+      "opened": true,
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 264,
+        "h": 568,
+        "right": 264,
+        "bottom": 568
+      },
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 209,
+        "y": 8
+      },
+      "labels": [
+        "Overview",
+        "Transactions",
+        "Customers",
+        "Suppliers",
+        "Accounts",
+        "Reports",
+        "Settings"
+      ],
+      "clippedLabels": 0,
+      "overlayZ": "50",
+      "overlayInert": false,
+      "launcherPresent": false,
+      "assistantPresent": false,
+      "bodyOverflow": "hidden",
+      "horizontalOverflow": false,
+      "afterEscape": {
+        "left": -264,
+        "launcherPresent": true,
+        "bodyOverflow": "",
+        "overlayInert": true
+      }
+    },
+    "launcher": {
+      "box": {
+        "x": 184,
+        "y": 504,
+        "w": 120,
+        "h": 48,
+        "right": 304,
+        "bottom": 552
+      },
+      "zIndex": "40",
+      "label": "Ask Khata",
+      "insideViewport": true,
+      "minTarget": true
+    },
+    "assistant": {
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 320,
+        "h": 568,
+        "right": 320,
+        "bottom": 568
+      },
+      "radius": "0px",
+      "background": "rgb(255, 255, 255)",
+      "color": "rgb(21, 33, 29)",
+      "borderColor": "rgb(21, 33, 29)",
+      "zPanel": "40",
+      "zRail": "30",
+      "zHeader": "20",
+      "railRight": 0,
+      "railVisible": false,
+      "hamburgerVisible": true,
+      "formBottom": 568,
+      "inputDisabled": false,
+      "inputFontSize": "16px",
+      "closeTarget": [
+        44,
+        44
+      ],
+      "ariaModal": "true",
+      "chips": [
+        "What am I owed?",
+        "How much came in this month?",
+        "What needs verification?",
+        "Where is my money?"
+      ],
+      "chipTargets": [
+        44,
+        44,
+        44,
+        44
+      ],
+      "buttons": [
+        {
+          "label": "Close assistant",
+          "disabled": false
+        },
+        {
+          "label": "What am I owed?",
+          "disabled": false
+        },
+        {
+          "label": "How much came in this month?",
+          "disabled": false
+        },
+        {
+          "label": "What needs verification?",
+          "disabled": false
+        },
+        {
+          "label": "Where is my money?",
+          "disabled": false
+        },
+        {
+          "label": "Ask",
+          "disabled": true
+        }
+      ],
+      "bodyOverflow": "hidden",
+      "horizontalOverflow": false,
+      "innerHeight": 568,
+      "innerWidth": 320,
+      "drawerInert": true,
+      "fullScreen": true,
+      "docked": false,
+      "clearsRail": true
+    },
+    "interaction": {
+      "question": "What am I owed?",
+      "text": "Hello Meera. Ask me about this month's books — I answer only from what your ledger records.\nWhat am I owed?\nCustomers owe you ₹6,24,850 in total. Suresh Kumar owes the most at ₹1,43,900.\nCustomers",
+      "bubbles": 3,
+      "link": {
+        "href": "/customers",
+        "label": "Customers"
+      }
+    },
+    "afterClose": {
+      "panelPresent": false,
+      "launcherPresent": true,
+      "focusOnLauncher": true,
+      "bodyOverflow": ""
+    }
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "theme": "dark",
+    "responsive": "mobile",
+    "errors": [],
+    "drawer": {
+      "opened": true,
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 264,
+        "h": 568,
+        "right": 264,
+        "bottom": 568
+      },
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 209,
+        "y": 8
+      },
+      "labels": [
+        "Overview",
+        "Transactions",
+        "Customers",
+        "Suppliers",
+        "Accounts",
+        "Reports",
+        "Settings"
+      ],
+      "clippedLabels": 0,
+      "overlayZ": "50",
+      "overlayInert": false,
+      "launcherPresent": false,
+      "assistantPresent": false,
+      "bodyOverflow": "hidden",
+      "horizontalOverflow": false,
+      "afterEscape": {
+        "left": -264,
+        "launcherPresent": true,
+        "bodyOverflow": "",
+        "overlayInert": true
+      }
+    },
+    "launcher": {
+      "box": {
+        "x": 184,
+        "y": 504,
+        "w": 120,
+        "h": 48,
+        "right": 304,
+        "bottom": 552
+      },
+      "zIndex": "40",
+      "label": "Ask Khata",
+      "insideViewport": true,
+      "minTarget": true
+    },
+    "assistant": {
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 320,
+        "h": 568,
+        "right": 320,
+        "bottom": 568
+      },
+      "radius": "0px",
+      "background": "rgb(21, 29, 24)",
+      "color": "rgb(232, 239, 233)",
+      "borderColor": "rgb(232, 239, 233)",
+      "zPanel": "40",
+      "zRail": "30",
+      "zHeader": "20",
+      "railRight": 0,
+      "railVisible": false,
+      "hamburgerVisible": true,
+      "formBottom": 568,
+      "inputDisabled": false,
+      "inputFontSize": "16px",
+      "closeTarget": [
+        44,
+        44
+      ],
+      "ariaModal": "true",
+      "chips": [
+        "What am I owed?",
+        "How much came in this month?",
+        "What needs verification?",
+        "Where is my money?"
+      ],
+      "chipTargets": [
+        44,
+        44,
+        44,
+        44
+      ],
+      "buttons": [
+        {
+          "label": "Close assistant",
+          "disabled": false
+        },
+        {
+          "label": "What am I owed?",
+          "disabled": false
+        },
+        {
+          "label": "How much came in this month?",
+          "disabled": false
+        },
+        {
+          "label": "What needs verification?",
+          "disabled": false
+        },
+        {
+          "label": "Where is my money?",
+          "disabled": false
+        },
+        {
+          "label": "Ask",
+          "disabled": true
+        }
+      ],
+      "bodyOverflow": "hidden",
+      "horizontalOverflow": false,
+      "innerHeight": 568,
+      "innerWidth": 320,
+      "drawerInert": true,
+      "fullScreen": true,
+      "docked": false,
+      "clearsRail": true
+    },
+    "interaction": {
+      "question": "What am I owed?",
+      "text": "Hello Meera. Ask me about this month's books — I answer only from what your ledger records.\nWhat am I owed?\nCustomers owe you ₹6,24,850 in total. Suresh Kumar owes the most at ₹1,43,900.\nCustomers",
+      "bubbles": 3,
+      "link": {
+        "href": "/customers",
+        "label": "Customers"
+      }
+    },
+    "afterClose": {
+      "panelPresent": false,
+      "launcherPresent": true,
+      "focusOnLauncher": true,
+      "bodyOverflow": ""
+    }
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "theme": "light",
+    "responsive": "mobile",
+    "errors": [],
+    "drawer": {
+      "opened": true,
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 288,
+        "h": 844,
+        "right": 288,
+        "bottom": 844
+      },
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "labels": [
+        "Overview",
+        "Transactions",
+        "Customers",
+        "Suppliers",
+        "Accounts",
+        "Reports",
+        "Settings"
+      ],
+      "clippedLabels": 0,
+      "overlayZ": "50",
+      "overlayInert": false,
+      "launcherPresent": false,
+      "assistantPresent": false,
+      "bodyOverflow": "hidden",
+      "horizontalOverflow": false,
+      "afterEscape": {
+        "left": -288,
+        "launcherPresent": true,
+        "bodyOverflow": "",
+        "overlayInert": true
+      }
+    },
+    "launcher": {
+      "box": {
+        "x": 254,
+        "y": 780,
+        "w": 120,
+        "h": 48,
+        "right": 374,
+        "bottom": 828
+      },
+      "zIndex": "40",
+      "label": "Ask Khata",
+      "insideViewport": true,
+      "minTarget": true
+    },
+    "assistant": {
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "right": 390,
+        "bottom": 844
+      },
+      "radius": "0px",
+      "background": "rgb(255, 255, 255)",
+      "color": "rgb(21, 33, 29)",
+      "borderColor": "rgb(21, 33, 29)",
+      "zPanel": "40",
+      "zRail": "30",
+      "zHeader": "20",
+      "railRight": 0,
+      "railVisible": false,
+      "hamburgerVisible": true,
+      "formBottom": 844,
+      "inputDisabled": false,
+      "inputFontSize": "16px",
+      "closeTarget": [
+        44,
+        44
+      ],
+      "ariaModal": "true",
+      "chips": [
+        "What am I owed?",
+        "How much came in this month?",
+        "What needs verification?",
+        "Where is my money?"
+      ],
+      "chipTargets": [
+        44,
+        44,
+        44,
+        44
+      ],
+      "buttons": [
+        {
+          "label": "Close assistant",
+          "disabled": false
+        },
+        {
+          "label": "What am I owed?",
+          "disabled": false
+        },
+        {
+          "label": "How much came in this month?",
+          "disabled": false
+        },
+        {
+          "label": "What needs verification?",
+          "disabled": false
+        },
+        {
+          "label": "Where is my money?",
+          "disabled": false
+        },
+        {
+          "label": "Ask",
+          "disabled": true
+        }
+      ],
+      "bodyOverflow": "hidden",
+      "horizontalOverflow": false,
+      "innerHeight": 844,
+      "innerWidth": 390,
+      "drawerInert": true,
+      "fullScreen": true,
+      "docked": false,
+      "clearsRail": true
+    },
+    "interaction": {
+      "question": "What am I owed?",
+      "text": "Hello Meera. Ask me about this month's books — I answer only from what your ledger records.\nWhat am I owed?\nCustomers owe you ₹6,24,850 in total. Suresh Kumar owes the most at ₹1,43,900.\nCustomers",
+      "bubbles": 3,
+      "link": {
+        "href": "/customers",
+        "label": "Customers"
+      }
+    },
+    "afterClose": {
+      "panelPresent": false,
+      "launcherPresent": true,
+      "focusOnLauncher": true,
+      "bodyOverflow": ""
+    },
+    "drawerReopen": {
+      "left": 0,
+      "launcherPresent": false,
+      "labels": [
+        "Overview",
+        "Transactions",
+        "Customers",
+        "Suppliers",
+        "Accounts",
+        "Reports",
+        "Settings"
+      ],
+      "bodyOverflow": "hidden",
+      "opened": true
+    }
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "theme": "dark",
+    "responsive": "mobile",
+    "errors": [],
+    "drawer": {
+      "opened": true,
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 288,
+        "h": 844,
+        "right": 288,
+        "bottom": 844
+      },
+      "close": {
+        "w": 44,
+        "h": 44,
+        "x": 233,
+        "y": 8
+      },
+      "labels": [
+        "Overview",
+        "Transactions",
+        "Customers",
+        "Suppliers",
+        "Accounts",
+        "Reports",
+        "Settings"
+      ],
+      "clippedLabels": 0,
+      "overlayZ": "50",
+      "overlayInert": false,
+      "launcherPresent": false,
+      "assistantPresent": false,
+      "bodyOverflow": "hidden",
+      "horizontalOverflow": false,
+      "afterEscape": {
+        "left": -288,
+        "launcherPresent": true,
+        "bodyOverflow": "",
+        "overlayInert": true
+      }
+    },
+    "launcher": {
+      "box": {
+        "x": 254,
+        "y": 780,
+        "w": 120,
+        "h": 48,
+        "right": 374,
+        "bottom": 828
+      },
+      "zIndex": "40",
+      "label": "Ask Khata",
+      "insideViewport": true,
+      "minTarget": true
+    },
+    "assistant": {
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "w": 390,
+        "h": 844,
+        "right": 390,
+        "bottom": 844
+      },
+      "radius": "0px",
+      "background": "rgb(21, 29, 24)",
+      "color": "rgb(232, 239, 233)",
+      "borderColor": "rgb(232, 239, 233)",
+      "zPanel": "40",
+      "zRail": "30",
+      "zHeader": "20",
+      "railRight": 0,
+      "railVisible": false,
+      "hamburgerVisible": true,
+      "formBottom": 844,
+      "inputDisabled": false,
+      "inputFontSize": "16px",
+      "closeTarget": [
+        44,
+        44
+      ],
+      "ariaModal": "true",
+      "chips": [
+        "What am I owed?",
+        "How much came in this month?",
+        "What needs verification?",
+        "Where is my money?"
+      ],
+      "chipTargets": [
+        44,
+        44,
+        44,
+        44
+      ],
+      "buttons": [
+        {
+          "label": "Close assistant",
+          "disabled": false
+        },
+        {
+          "label": "What am I owed?",
+          "disabled": false
+        },
+        {
+          "label": "How much came in this month?",
+          "disabled": false
+        },
+        {
+          "label": "What needs verification?",
+          "disabled": false
+        },
+        {
+          "label": "Where is my money?",
+          "disabled": false
+        },
+        {
+          "label": "Ask",
+          "disabled": true
+        }
+      ],
+      "bodyOverflow": "hidden",
+      "horizontalOverflow": false,
+      "innerHeight": 844,
+      "innerWidth": 390,
+      "drawerInert": true,
+      "fullScreen": true,
+      "docked": false,
+      "clearsRail": true
+    },
+    "interaction": {
+      "question": "What am I owed?",
+      "text": "Hello Meera. Ask me about this month's books — I answer only from what your ledger records.\nWhat am I owed?\nCustomers owe you ₹6,24,850 in total. Suresh Kumar owes the most at ₹1,43,900.\nCustomers",
+      "bubbles": 3,
+      "link": {
+        "href": "/customers",
+        "label": "Customers"
+      }
+    },
+    "afterClose": {
+      "panelPresent": false,
+      "launcherPresent": true,
+      "focusOnLauncher": true,
+      "bodyOverflow": ""
+    }
+  },
+  {
+    "width": 768,
+    "height": 1024,
+    "theme": "light",
+    "responsive": "tablet",
+    "errors": [],
+    "drawer": null,
+    "launcher": {
+      "box": {
+        "x": 624,
+        "y": 952,
+        "w": 120,
+        "h": 48,
+        "right": 744,
+        "bottom": 1000
+      },
+      "zIndex": "40",
+      "label": "Ask Khata",
+      "insideViewport": true,
+      "minTarget": true
+    },
+    "assistant": {
+      "rect": {
+        "x": 352,
+        "y": 581,
+        "w": 392,
+        "h": 419,
+        "right": 744,
+        "bottom": 1000
+      },
+      "radius": "14px",
+      "background": "rgb(255, 255, 255)",
+      "color": "rgb(21, 33, 29)",
+      "borderColor": "rgb(225, 228, 218)",
+      "zPanel": "40",
+      "zRail": "30",
+      "zHeader": "20",
+      "railRight": 76,
+      "railVisible": true,
+      "hamburgerVisible": false,
+      "formBottom": 999,
+      "inputDisabled": false,
+      "inputFontSize": "14px",
+      "closeTarget": [
+        44,
+        44
+      ],
+      "ariaModal": null,
+      "chips": [
+        "What am I owed?",
+        "How much came in this month?",
+        "What needs verification?",
+        "Where is my money?"
+      ],
+      "chipTargets": [
+        44,
+        44,
+        44,
+        44
+      ],
+      "buttons": [
+        {
+          "label": "Close assistant",
+          "disabled": false
+        },
+        {
+          "label": "What am I owed?",
+          "disabled": false
+        },
+        {
+          "label": "How much came in this month?",
+          "disabled": false
+        },
+        {
+          "label": "What needs verification?",
+          "disabled": false
+        },
+        {
+          "label": "Where is my money?",
+          "disabled": false
+        },
+        {
+          "label": "Ask",
+          "disabled": true
+        }
+      ],
+      "bodyOverflow": "",
+      "horizontalOverflow": false,
+      "innerHeight": 1024,
+      "innerWidth": 768,
+      "drawerInert": true,
+      "fullScreen": false,
+      "docked": true,
+      "clearsRail": true
+    },
+    "interaction": {
+      "question": "What am I owed?",
+      "text": "Hello Meera. Ask me about this month's books — I answer only from what your ledger records.\nWhat am I owed?\nCustomers owe you ₹6,24,850 in total. Suresh Kumar owes the most at ₹1,43,900.\nCustomers",
+      "bubbles": 3,
+      "link": {
+        "href": "/customers",
+        "label": "Customers"
+      }
+    },
+    "afterClose": {
+      "panelPresent": false,
+      "launcherPresent": true,
+      "focusOnLauncher": true,
+      "bodyOverflow": ""
+    }
+  },
+  {
+    "width": 768,
+    "height": 1024,
+    "theme": "dark",
+    "responsive": "tablet",
+    "errors": [],
+    "drawer": null,
+    "launcher": {
+      "box": {
+        "x": 624,
+        "y": 952,
+        "w": 120,
+        "h": 48,
+        "right": 744,
+        "bottom": 1000
+      },
+      "zIndex": "40",
+      "label": "Ask Khata",
+      "insideViewport": true,
+      "minTarget": true
+    },
+    "assistant": {
+      "rect": {
+        "x": 352,
+        "y": 581,
+        "w": 392,
+        "h": 419,
+        "right": 744,
+        "bottom": 1000
+      },
+      "radius": "14px",
+      "background": "rgb(21, 29, 24)",
+      "color": "rgb(232, 239, 233)",
+      "borderColor": "rgb(37, 50, 43)",
+      "zPanel": "40",
+      "zRail": "30",
+      "zHeader": "20",
+      "railRight": 76,
+      "railVisible": true,
+      "hamburgerVisible": false,
+      "formBottom": 999,
+      "inputDisabled": false,
+      "inputFontSize": "14px",
+      "closeTarget": [
+        44,
+        44
+      ],
+      "ariaModal": null,
+      "chips": [
+        "What am I owed?",
+        "How much came in this month?",
+        "What needs verification?",
+        "Where is my money?"
+      ],
+      "chipTargets": [
+        44,
+        44,
+        44,
+        44
+      ],
+      "buttons": [
+        {
+          "label": "Close assistant",
+          "disabled": false
+        },
+        {
+          "label": "What am I owed?",
+          "disabled": false
+        },
+        {
+          "label": "How much came in this month?",
+          "disabled": false
+        },
+        {
+          "label": "What needs verification?",
+          "disabled": false
+        },
+        {
+          "label": "Where is my money?",
+          "disabled": false
+        },
+        {
+          "label": "Ask",
+          "disabled": true
+        }
+      ],
+      "bodyOverflow": "",
+      "horizontalOverflow": false,
+      "innerHeight": 1024,
+      "innerWidth": 768,
+      "drawerInert": true,
+      "fullScreen": false,
+      "docked": true,
+      "clearsRail": true
+    },
+    "interaction": {
+      "question": "What am I owed?",
+      "text": "Hello Meera. Ask me about this month's books — I answer only from what your ledger records.\nWhat am I owed?\nCustomers owe you ₹6,24,850 in total. Suresh Kumar owes the most at ₹1,43,900.\nCustomers",
+      "bubbles": 3,
+      "link": {
+        "href": "/customers",
+        "label": "Customers"
+      }
+    },
+    "afterClose": {
+      "panelPresent": false,
+      "launcherPresent": true,
+      "focusOnLauncher": true,
+      "bodyOverflow": ""
+    }
+  },
+  {
+    "width": 1024,
+    "height": 768,
+    "theme": "light",
+    "responsive": "desktop",
+    "errors": [],
+    "drawer": null,
+    "launcher": {
+      "box": {
+        "x": 880,
+        "y": 696,
+        "w": 120,
+        "h": 48,
+        "right": 1000,
+        "bottom": 744
+      },
+      "zIndex": "40",
+      "label": "Ask Khata",
+      "insideViewport": true,
+      "minTarget": true
+    },
+    "assistant": {
+      "rect": {
+        "x": 608,
+        "y": 325,
+        "w": 392,
+        "h": 419,
+        "right": 1000,
+        "bottom": 744
+      },
+      "radius": "14px",
+      "background": "rgb(255, 255, 255)",
+      "color": "rgb(21, 33, 29)",
+      "borderColor": "rgb(225, 228, 218)",
+      "zPanel": "40",
+      "zRail": "30",
+      "zHeader": "20",
+      "railRight": 240,
+      "railVisible": true,
+      "hamburgerVisible": false,
+      "formBottom": 743,
+      "inputDisabled": false,
+      "inputFontSize": "14px",
+      "closeTarget": [
+        44,
+        44
+      ],
+      "ariaModal": null,
+      "chips": [
+        "What am I owed?",
+        "How much came in this month?",
+        "What needs verification?",
+        "Where is my money?"
+      ],
+      "chipTargets": [
+        44,
+        44,
+        44,
+        44
+      ],
+      "buttons": [
+        {
+          "label": "Close assistant",
+          "disabled": false
+        },
+        {
+          "label": "What am I owed?",
+          "disabled": false
+        },
+        {
+          "label": "How much came in this month?",
+          "disabled": false
+        },
+        {
+          "label": "What needs verification?",
+          "disabled": false
+        },
+        {
+          "label": "Where is my money?",
+          "disabled": false
+        },
+        {
+          "label": "Ask",
+          "disabled": true
+        }
+      ],
+      "bodyOverflow": "",
+      "horizontalOverflow": false,
+      "innerHeight": 768,
+      "innerWidth": 1024,
+      "drawerInert": true,
+      "fullScreen": false,
+      "docked": true,
+      "clearsRail": true
+    },
+    "interaction": {
+      "question": "What am I owed?",
+      "text": "Hello Meera. Ask me about this month's books — I answer only from what your ledger records.\nWhat am I owed?\nCustomers owe you ₹6,24,850 in total. Suresh Kumar owes the most at ₹1,43,900.\nCustomers",
+      "bubbles": 3,
+      "link": {
+        "href": "/customers",
+        "label": "Customers"
+      }
+    },
+    "afterClose": {
+      "panelPresent": false,
+      "launcherPresent": true,
+      "focusOnLauncher": true,
+      "bodyOverflow": ""
+    }
+  },
+  {
+    "width": 1024,
+    "height": 768,
+    "theme": "dark",
+    "responsive": "desktop",
+    "errors": [],
+    "drawer": null,
+    "launcher": {
+      "box": {
+        "x": 880,
+        "y": 696,
+        "w": 120,
+        "h": 48,
+        "right": 1000,
+        "bottom": 744
+      },
+      "zIndex": "40",
+      "label": "Ask Khata",
+      "insideViewport": true,
+      "minTarget": true
+    },
+    "assistant": {
+      "rect": {
+        "x": 608,
+        "y": 325,
+        "w": 392,
+        "h": 419,
+        "right": 1000,
+        "bottom": 744
+      },
+      "radius": "14px",
+      "background": "rgb(21, 29, 24)",
+      "color": "rgb(232, 239, 233)",
+      "borderColor": "rgb(37, 50, 43)",
+      "zPanel": "40",
+      "zRail": "30",
+      "zHeader": "20",
+      "railRight": 240,
+      "railVisible": true,
+      "hamburgerVisible": false,
+      "formBottom": 743,
+      "inputDisabled": false,
+      "inputFontSize": "14px",
+      "closeTarget": [
+        44,
+        44
+      ],
+      "ariaModal": null,
+      "chips": [
+        "What am I owed?",
+        "How much came in this month?",
+        "What needs verification?",
+        "Where is my money?"
+      ],
+      "chipTargets": [
+        44,
+        44,
+        44,
+        44
+      ],
+      "buttons": [
+        {
+          "label": "Close assistant",
+          "disabled": false
+        },
+        {
+          "label": "What am I owed?",
+          "disabled": false
+        },
+        {
+          "label": "How much came in this month?",
+          "disabled": false
+        },
+        {
+          "label": "What needs verification?",
+          "disabled": false
+        },
+        {
+          "label": "Where is my money?",
+          "disabled": false
+        },
+        {
+          "label": "Ask",
+          "disabled": true
+        }
+      ],
+      "bodyOverflow": "",
+      "horizontalOverflow": false,
+      "innerHeight": 768,
+      "innerWidth": 1024,
+      "drawerInert": true,
+      "fullScreen": false,
+      "docked": true,
+      "clearsRail": true
+    },
+    "interaction": {
+      "question": "What am I owed?",
+      "text": "Hello Meera. Ask me about this month's books — I answer only from what your ledger records.\nWhat am I owed?\nCustomers owe you ₹6,24,850 in total. Suresh Kumar owes the most at ₹1,43,900.\nCustomers",
+      "bubbles": 3,
+      "link": {
+        "href": "/customers",
+        "label": "Customers"
+      }
+    },
+    "afterClose": {
+      "panelPresent": false,
+      "launcherPresent": true,
+      "focusOnLauncher": true,
+      "bodyOverflow": ""
+    }
+  },
+  {
+    "width": 1440,
+    "height": 900,
+    "theme": "light",
+    "responsive": "desktop",
+    "errors": [],
+    "drawer": null,
+    "launcher": {
+      "box": {
+        "x": 1296,
+        "y": 828,
+        "w": 120,
+        "h": 48,
+        "right": 1416,
+        "bottom": 876
+      },
+      "zIndex": "40",
+      "label": "Ask Khata",
+      "insideViewport": true,
+      "minTarget": true
+    },
+    "assistant": {
+      "rect": {
+        "x": 1024,
+        "y": 457,
+        "w": 392,
+        "h": 419,
+        "right": 1416,
+        "bottom": 876
+      },
+      "radius": "14px",
+      "background": "rgb(255, 255, 255)",
+      "color": "rgb(21, 33, 29)",
+      "borderColor": "rgb(225, 228, 218)",
+      "zPanel": "40",
+      "zRail": "30",
+      "zHeader": "20",
+      "railRight": 240,
+      "railVisible": true,
+      "hamburgerVisible": false,
+      "formBottom": 875,
+      "inputDisabled": false,
+      "inputFontSize": "14px",
+      "closeTarget": [
+        44,
+        44
+      ],
+      "ariaModal": null,
+      "chips": [
+        "What am I owed?",
+        "How much came in this month?",
+        "What needs verification?",
+        "Where is my money?"
+      ],
+      "chipTargets": [
+        44,
+        44,
+        44,
+        44
+      ],
+      "buttons": [
+        {
+          "label": "Close assistant",
+          "disabled": false
+        },
+        {
+          "label": "What am I owed?",
+          "disabled": false
+        },
+        {
+          "label": "How much came in this month?",
+          "disabled": false
+        },
+        {
+          "label": "What needs verification?",
+          "disabled": false
+        },
+        {
+          "label": "Where is my money?",
+          "disabled": false
+        },
+        {
+          "label": "Ask",
+          "disabled": true
+        }
+      ],
+      "bodyOverflow": "",
+      "horizontalOverflow": false,
+      "innerHeight": 900,
+      "innerWidth": 1440,
+      "drawerInert": true,
+      "fullScreen": false,
+      "docked": true,
+      "clearsRail": true
+    },
+    "interaction": {
+      "question": "What am I owed?",
+      "text": "Hello Meera. Ask me about this month's books — I answer only from what your ledger records.\nWhat am I owed?\nCustomers owe you ₹6,24,850 in total. Suresh Kumar owes the most at ₹1,43,900.\nCustomers",
+      "bubbles": 3,
+      "link": {
+        "href": "/customers",
+        "label": "Customers"
+      }
+    },
+    "afterClose": {
+      "panelPresent": false,
+      "launcherPresent": true,
+      "focusOnLauncher": true,
+      "bodyOverflow": ""
+    }
+  },
+  {
+    "width": 1440,
+    "height": 900,
+    "theme": "dark",
+    "responsive": "desktop",
+    "errors": [],
+    "drawer": null,
+    "launcher": {
+      "box": {
+        "x": 1296,
+        "y": 828,
+        "w": 120,
+        "h": 48,
+        "right": 1416,
+        "bottom": 876
+      },
+      "zIndex": "40",
+      "label": "Ask Khata",
+      "insideViewport": true,
+      "minTarget": true
+    },
+    "assistant": {
+      "rect": {
+        "x": 1024,
+        "y": 457,
+        "w": 392,
+        "h": 419,
+        "right": 1416,
+        "bottom": 876
+      },
+      "radius": "14px",
+      "background": "rgb(21, 29, 24)",
+      "color": "rgb(232, 239, 233)",
+      "borderColor": "rgb(37, 50, 43)",
+      "zPanel": "40",
+      "zRail": "30",
+      "zHeader": "20",
+      "railRight": 240,
+      "railVisible": true,
+      "hamburgerVisible": false,
+      "formBottom": 875,
+      "inputDisabled": false,
+      "inputFontSize": "14px",
+      "closeTarget": [
+        44,
+        44
+      ],
+      "ariaModal": null,
+      "chips": [
+        "What am I owed?",
+        "How much came in this month?",
+        "What needs verification?",
+        "Where is my money?"
+      ],
+      "chipTargets": [
+        44,
+        44,
+        44,
+        44
+      ],
+      "buttons": [
+        {
+          "label": "Close assistant",
+          "disabled": false
+        },
+        {
+          "label": "What am I owed?",
+          "disabled": false
+        },
+        {
+          "label": "How much came in this month?",
+          "disabled": false
+        },
+        {
+          "label": "What needs verification?",
+          "disabled": false
+        },
+        {
+          "label": "Where is my money?",
+          "disabled": false
+        },
+        {
+          "label": "Ask",
+          "disabled": true
+        }
+      ],
+      "bodyOverflow": "",
+      "horizontalOverflow": false,
+      "innerHeight": 900,
+      "innerWidth": 1440,
+      "drawerInert": true,
+      "fullScreen": false,
+      "docked": true,
+      "clearsRail": true
+    },
+    "interaction": {
+      "question": "What am I owed?",
+      "text": "Hello Meera. Ask me about this month's books — I answer only from what your ledger records.\nWhat am I owed?\nCustomers owe you ₹6,24,850 in total. Suresh Kumar owes the most at ₹1,43,900.\nCustomers",
+      "bubbles": 3,
+      "link": {
+        "href": "/customers",
+        "label": "Customers"
+      }
+    },
+    "afterClose": {
+      "panelPresent": false,
+      "launcherPresent": true,
+      "focusOnLauncher": true,
+      "bodyOverflow": ""
+    }
+  }
+]

@@ -1,0 +1,139 @@
+=== detectIntent extracted from source: 16 lines ===
+function detectIntent(raw) {
+  const text = raw.toLowerCase();
+  if (/(\bsupplier\b|payable|\bi owe\b|owe (?:a |the |my )?supplier|देना|आपूर्तिकर्ता)/.test(text)) {
+    return "payable";
+  }
+  if (/(\bowed\b|owe me|receivable|collect|outstanding|due from|मिलना|बकाया|वसूल)/.test(text)) {
+    return "receivable";
+  }
+  if (/(verif|evidence|proof|unverified|सत्याप|प्रमाण)/.test(text)) return "verify";
+  if (/(balance|cash|bank|upi|where.*money|शेष|नकद|बैंक)/.test(text)) return "balances";
+  if (/(month|received|paid|income|expense|earn|spen|आय|खर्च|महीन)/.test(text)) {
+    return "month";
+  }
+  if (/(hello|hi\b|namaste|नमस्ते)/.test(text)) return "greeting";
+  return null;
+}
+
+=== SCENARIO MATRIX ===
+none        | Rahul ne kitna dena hai?                                       | expected: Rahul owes me (receivable), named party
+none        | Maine Rahul ko kitna dena hai?                                 | expected: I owe Rahul (payable), named party
+none        | Aaj kitna paisa aaya?                                          | expected: today's receipts
+none        | Maine kal kitna kharcha kiya?                                  | expected: yesterday's spend
+none        | Amit ne payment kar diya kya?                                  | expected: did Amit pay? (specific txn lookup)
+none        | Maine 5000 apne dusre account mein transfer kiye.              | expected: record internal transfer
+none        | Ye personal kharcha tha.                                       | expected: reclassify previous expense as personal
+month       | Mujhe pichle mahine ke unpaid payments dikhao.                 | expected: last month's unpaid payments
+none        | Rahul ko 2000 diye the, galat entry ho gayi.                   | expected: correct a wrong entry
+greeting    | Mujhe samajh nahi aa raha mera business kitna kama raha hai.   | expected: profit / profitability
+
+=== LEDGER INTEGRITY ===
+transactions with unbalanced journal lines: 0
+transactions: { n: 146, first_date: '2026-08-05', last_date: '2026-12-02' }
+journal lines: { n: 292, d: 368610000, c: 368610000 } balanced: true
+journal lines with no ledger account: 0
+status mix: [
+  { status: 'posted', verification_status: 'unverified', n: 106 },
+  { status: 'posted', verification_status: 'matched', n: 36 },
+  { status: 'posted', verification_status: 'pending', n: 2 },
+  { status: 'posted', verification_status: 'successful', n: 1 },
+  { status: 'reversed', verification_status: 'reversed', n: 1 }
+]
+
+=== PARTIES (what a named question should resolve) ===
+[
+  {
+    name: 'Om Sai Electricals',
+    kind: 'supplier',
+    ledger_net: -22270000
+  },
+  { name: 'Suresh Kumar', kind: 'customer', ledger_net: 14390000 },
+  { name: 'Prakash & Sons', kind: 'customer', ledger_net: 14110000 },
+  { name: 'Ravi Electricals', kind: 'customer', ledger_net: 13960000 },
+  {
+    name: 'Nandini Apartments',
+    kind: 'customer',
+    ledger_net: 12290000
+  },
+  {
+    name: 'Havells Distributors',
+    kind: 'supplier',
+    ledger_net: -9270000
+  },
+  { name: 'Lakshmi Traders', kind: 'customer', ledger_net: 7330000 },
+  { name: 'Aditya Interiors', kind: 'customer', ledger_net: -5645000 },
+  { name: 'Vinod Kumar', kind: 'customer', ledger_net: -5000000 },
+  { name: 'Sri Ram Cables', kind: 'supplier', ledger_net: 4220000 },
+  {
+    name: 'Anand Hardware Wholesale',
+    kind: 'supplier',
+    ledger_net: 1730000
+  },
+  { name: 'Kiran Packaging', kind: 'supplier', ledger_net: 440000 },
+  { name: 'Meghna Enterprises', kind: 'customer', ledger_net: 405000 }
+]
+party named Rahul: 0
+party named Amit: 0
+
+=== WHAT THE SUMMARY ENDPOINT SERVES (last 30 days) ===
+window: 2026-11-03 to 2026-12-02 { received: 41800000, paid: 23920000, entries: 41, verified: 13 }
+TODAY's actual receipts: { received_today: 0, n: 0 }
+YESTERDAY's actual spend: { spent: 0, n: 0 }
+last calendar month: 2026-11-01 to 2026-12-31 unverified (proxy for unpaid): { n: 29, total: 76635000 }
+
+=== TRANSFERS vs INCOME/EXPENSE ISOLATION ===
+transfers: { n: 8, total: 15660000 }
+transfer lines touching income/expense accounts: 0
+reversal pair: [
+  {
+    ref: 'TXN-2026-0022',
+    type: 'money_in',
+    status: 'reversed',
+    verification_status: 'reversed'
+  },
+  {
+    ref: 'TXN-2026-0146',
+    type: 'reversal',
+    status: 'posted',
+    verification_status: 'successful'
+  }
+]
+
+=== RECEIVABLE / PAYABLE DERIVATION ===
+customers (name, ledger_net): [
+  { name: 'Suresh Kumar', net: 14390000 },
+  { name: 'Prakash & Sons', net: 14110000 },
+  { name: 'Ravi Electricals', net: 13960000 },
+  { name: 'Nandini Apartments', net: 12290000 },
+  { name: 'Lakshmi Traders', net: 7330000 },
+  { name: 'Meghna Enterprises', net: 405000 },
+  { name: 'Vinod Kumar', net: -5000000 },
+  { name: 'Aditya Interiors', net: -5645000 }
+]
+receivable total: 62485000 customer advances silently excluded: 10645000
+suppliers (name, ledger_net): [
+  { name: 'Om Sai Electricals', net: -22270000 },
+  { name: 'Havells Distributors', net: -9270000 },
+  { name: 'Kiran Packaging', net: 440000 },
+  { name: 'Anand Hardware Wholesale', net: 1730000 },
+  { name: 'Sri Ram Cables', net: 4220000 }
+]
+payable total: 31540000
+
+=== BALANCES ===
+[
+  { name: 'Cash counter', kind: 'cash', balance: 23055000 },
+  { name: 'HDFC Current', kind: 'bank', balance: 107825000 },
+  { name: 'UPI — BharatPe', kind: 'upi', balance: 28800000 }
+]
+total: 159680000
+
+=== DATE WINDOW HONESTY CHECK ===
+[
+  { month: '2026-12', n: 1, inflow: 0 },
+  { month: '2026-11', n: 42, inflow: 44010000 },
+  { month: '2026-10', n: 37, inflow: 31335000 },
+  { month: '2026-09', n: 35, inflow: 31030000 },
+  { month: '2026-08', n: 30, inflow: 22595000 }
+]

@@ -1,0 +1,32 @@
+node_modules/
+.next/
+.next-node/
+out/
+build/
+dist/
+next-env.d.ts
+*.tsbuildinfo
+
+# Local ledger database and uploaded evidence — recreated by the seed on first run
+data/
+.logs/
+
+# Android build output and packaged binaries
+android/.gradle/
+android/**/build/
+*.apk
+*.aab
+*.apk.sha256
+
+# Pre-deploy snapshots (large, environment-specific)
+backups/
+.env
+.env*.local
+.env.production
+.env.production.local
+!.env.production.example
+.DS_Store
+npm-debug.log*
+/freebuff-sites-build/
+/.open-next/
+/.wrangler/
