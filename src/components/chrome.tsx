@@ -8,6 +8,7 @@ import { lockPageScroll, unlockPageScroll } from "@/lib/overlay";
 import { setTheme } from "@/lib/actions/theme";
 import { cn, initials } from "@/lib/format";
 import { THEMES, type Theme } from "@/lib/theme";
+import { BrandMark } from "./brand-mark";
 import { ThemeToggle } from "./theme-toggle";
 import { getTranslator } from "@/lib/i18n";
 import { LOCALES, LOCALE_META, type Locale } from "@/lib/i18n/config";
@@ -207,25 +208,22 @@ export function AppChrome({
       <Link
         href="/"
         className={cn(
-          "items-baseline gap-1.5 py-0.5",
+          "items-center gap-2 py-0.5",
           railExpanded ? "inline-flex" : "hidden lg:inline-flex",
         )}
       >
+        <BrandMark className="size-7" />
         <span className="font-display text-[27px] leading-none tracking-[-0.01em] text-ink">
           {t("app.name")}
         </span>
-        <span className="size-1.5 translate-y-[-1px] rounded-full bg-accent" />
+        <span aria-hidden="true" className="size-1.5 translate-y-[-1px] rounded-full bg-accent" />
       </Link>
       <Link
         href="/"
         aria-label={t("app.name")}
-        className={cn(
-          "items-baseline py-0.5 font-display text-[24px] leading-none tracking-[-0.01em] text-ink",
-          railExpanded ? "hidden" : "inline-flex lg:hidden",
-        )}
+        className={cn("py-0.5", railExpanded ? "hidden" : "inline-flex lg:hidden")}
       >
-        {t("app.name").slice(0, 1)}
-        <span className="size-1.5 rounded-full bg-accent" />
+        <BrandMark className="size-8" />
       </Link>
       <p
         className={cn(
@@ -333,8 +331,9 @@ export function AppChrome({
                 href="/"
                 onClick={() => setOpen(false)}
                 aria-label={t("app.name")}
-                className="inline-flex max-w-full items-baseline gap-1.5 py-0.5"
+                className="inline-flex max-w-full items-center gap-2 py-0.5"
               >
+                <BrandMark className="size-7" />
                 <span className="truncate font-display text-[24px] leading-none tracking-[-0.01em] text-ink">
                   {t("app.name")}
                 </span>

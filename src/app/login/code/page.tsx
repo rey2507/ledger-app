@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { OtpForm } from "@/components/otp-form";
-import { Icon } from "@/components/icons";
+import { BrandMark } from "@/components/brand-mark";
 import { getWorkspace } from "@/lib/auth/context";
 import { challengeInfo } from "@/lib/auth/verification/otp";
 import { maskPhone } from "@/lib/auth/phone";
@@ -31,9 +31,7 @@ export default async function CodePage({
     <main className="grid min-h-dvh place-items-center bg-paper px-4 py-8">
       <div className="w-full max-w-[400px]">
         <div className="mb-6 flex items-center gap-2.5">
-          <span className="grid size-9 place-items-center rounded-field border border-line bg-surface text-brand">
-            <Icon name="overview" className="size-4.5" />
-          </span>
+          <BrandMark className="size-9" />
           <p className="font-display text-[19px] leading-tight text-ink">{PRODUCT_NAME}</p>
         </div>
 

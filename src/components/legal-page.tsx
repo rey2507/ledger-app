@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/icons";
+import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { formatDate, getTranslator } from "@/lib/i18n";
@@ -36,9 +37,7 @@ export async function LegalPage({ kind }: { kind: LegalKind }) {
             className="flex min-w-0 items-center gap-2.5 rounded-field py-1"
             aria-label={`${PRODUCT_NAME} — ${t("legal.openApp")}`}
           >
-            <span className="grid size-8 shrink-0 place-items-center rounded-field border border-line bg-surface text-brand">
-              <Icon name="overview" className="size-4" />
-            </span>
+            <BrandMark className="size-8" />
             <span className="truncate font-display text-[18px] leading-none text-ink">
               {PRODUCT_NAME}
             </span>
