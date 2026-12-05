@@ -12,7 +12,8 @@
  * offline use shows the browser's network error instead of a cached shell.
  */
 
-const CACHE = "ledger-static-v1";
+// Bump when a precached file's bytes change: activate() drops older caches.
+const CACHE = "ledger-static-v2";
 
 // Public, session-independent files only.
 const PRECACHE = [
