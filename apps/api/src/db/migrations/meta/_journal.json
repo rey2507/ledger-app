@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1765281600000,
+      "tag": "0000_schema_health",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1765281601000,
+      "tag": "0001_phase1_core",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1765281602000,
+      "tag": "0002_auth",
+      "breakpoints": true
+    }
+  ]
+}

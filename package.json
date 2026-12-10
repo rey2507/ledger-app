@@ -1,0 +1,47 @@
+{
+  "name": "ledger-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "wrangler dev --config wrangler.jsonc",
+    "dev:web": "vite --config apps/web/vite.config.ts",
+    "build": "npm run build:api && npm run build:web",
+    "build:api": "tsc -p apps/api/tsconfig.json",
+    "build:web": "vite build --config apps/web/vite.config.ts",
+    "db:migrate": "wrangler d1 migrations apply ledger --local --config wrangler.jsonc",
+    "start": "wrangler dev --config wrangler.jsonc",
+    "deploy": "wrangler deploy --config wrangler.jsonc",
+    "reset:test-data": "tsx scripts/reset-test-data.ts",
+    "db:d1:migrate:local": "wrangler d1 migrations apply ledger --local --config wrangler.jsonc",
+    "db:d1:migrate:remote": "wrangler d1 migrations apply ledger --remote --config wrangler.jsonc",
+    "test": "vitest run",
+    "test:acceptance": "tsx scripts/test-acceptance.ts"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "^5.20261208.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "drizzle-orm": "^0.36.4",
+    "hono": "^5.0.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^6.0.5",
+    "vite-plugin-pwa": "^0.21.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^18.3.14",
+    "@types/react-dom": "^18.3.2",
+    "@types/pg": "^8.11.10",
+    "@fastify/cookie": "^11.1.5",
+    "concurrently": "^9.1.0",
+    "drizzle-kit": "^0.30.2",
+    "fastify": "^5.1.0",
+    "pg": "^8.13.1",
+    "wrangler": "^4.172.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

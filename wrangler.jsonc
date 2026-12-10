@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ledger-app",
+  "main": "apps/api/src/worker.ts",
+  "compatibility_date": "2026-12-10",
+  "workers_dev": true,
+  "assets": { "directory": "./apps/web/dist", "binding": "ASSETS" },
+  "d1_databases": [{ "binding": "DB", "database_name": "ledger", "database_id": "local-ledger-database", "migrations_dir": "apps/api/src/db/migrations-d1" }],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": { "NODE_ENV": "development", "PUBLIC_BASE_URL": "http://localhost:8787", "TRUST_PROXY": "false" }
+}
