@@ -30,18 +30,18 @@
     "vite-plugin-pwa": "^0.21.1"
   },
   "devDependencies": {
+    "@fastify/cookie": "^11.1.5",
     "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
     "@types/react": "^18.3.14",
     "@types/react-dom": "^18.3.2",
-    "@types/pg": "^8.11.10",
-    "@fastify/cookie": "^11.1.5",
     "concurrently": "^9.1.0",
     "drizzle-kit": "^0.30.2",
     "fastify": "^5.1.0",
     "pg": "^8.13.1",
-    "wrangler": "^4.172.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "2.1.9",
+    "wrangler": "^4.172.1"
   }
 }

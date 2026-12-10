@@ -350,3 +350,10 @@ Not verified:
 Open items: GST starting point; first five languages; email fallback; test group; production database backup and point-in-time recovery terms; SMS delivery and DLT/provider terms; and the concurrent collection redesign in `docs/D1_COLLECTION_DESIGN.md`, which remains pending approval and implementation.
 
 Change log: attempted both requested Wrangler startup forms and health calls; committed the design plan; and recorded the connectivity limitation and open items here. No secrets, tokens, access codes, or connection strings were recorded.
+
+## 2026-12-10 deployment lockfile fix
+
+- Cloud deployment failed during `npm clean-install` because the dependency manifest and lockfile were not accepted as synchronized; the reported missing tree included Vitest packages.
+- Pinned `vitest` to `2.1.9` in `package.json` and `package-lock.json` so the requested version and resolved version are identical.
+- Verification: `npm ci --dry-run --ignore-scripts --no-audit --no-fund` passed, and `npm run build` passed for the Worker/API TypeScript and frontend Vite/PWA output.
+- No application logic, collection logic, financial rules, or secrets changed.
