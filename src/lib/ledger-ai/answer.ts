@@ -360,7 +360,9 @@ export async function explainFacts(
           }),
         },
       ],
-      maxTokens: 220,
+      // A reasoning model spends tokens before it writes. At 220 the reply came
+      // back empty (`bad_response`, no_content) on the preview.
+      maxTokens: 1_200,
       temperature: 0,
     },
     { binding: deps.binding ?? null, fetchImpl: deps.fetchImpl },

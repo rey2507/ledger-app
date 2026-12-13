@@ -37,7 +37,7 @@ export const MAX_TIMEOUT_MS = 30_000;
 
 /** One request may carry this much text in total. Statements are never sent whole. */
 export const MAX_INPUT_CHARS = 2_000;
-export const MAX_OUTPUT_TOKENS = 400;
+export const MAX_OUTPUT_TOKENS = 1_500;
 
 export type AiEnv = Record<string, string | undefined>;
 
