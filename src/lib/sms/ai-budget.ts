@@ -11,6 +11,8 @@
  * the message on the deterministic path.
  */
 
+import "server-only";
+
 import { newId, nowIso, one, run } from "../db";
 
 export const DEFAULT_AI_BUSINESS_DAILY_LIMIT = 100;

@@ -1,34 +1,59 @@
 @import "tailwindcss";
 
 @theme {
+  /*
+   * Quiet Intelligence.
+   *
+   * One deep indigo carries the brand; every other colour is either a neutral
+   * surface or a financial state. Green, amber and red are reserved for money
+   * facts — settled, needs attention, owed — never for decoration.
+   */
   --font-sans: var(--font-instrument), var(--font-mukta), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-editorial), var(--font-mukta), Georgia, "Times New Roman", serif;
 
-  --color-paper: #f3f5f0;
+  --color-paper: #f4f5f9;
   --color-surface: #ffffff;
-  --color-sunken: #eceee6;
-  --color-ink: #15211d;
-  --color-ink-soft: #4f5d56;
-  --color-ink-faint: #7b8881;
-  --color-line: #e1e4da;
-  --color-line-strong: #cbd1c3;
-  --color-brand: #0f4a3f;
-  --color-brand-hover: #0b3a31;
-  --color-brand-soft: #e7efea;
-  --color-brand-solid: #0f4a3f;
-  --color-brand-solid-hover: #0b3a31;
-  --color-accent: #b46f12;
-  --color-accent-ink: #7c4c07;
-  --color-accent-soft: #fbf0dc;
-  --color-positive: #1c6b4a;
-  --color-positive-soft: #e6f1ea;
-  --color-negative: #a2382c;
-  --color-negative-soft: #f8e9e6;
+  --color-sunken: #edeff6;
+  --color-ink: #14162b;
+  --color-ink-soft: #555a75;
+  /* Faint text still has to pass WCAG 2.2 AA (4.5:1) on paper, surface and
+     sunken; this value clears all three at small sizes. */
+  --color-ink-faint: #666b85;
+  --color-line: #e5e7f0;
+  --color-line-strong: #cfd3e3;
+  --color-brand: #312e81;
+  --color-brand-hover: #282566;
+  --color-brand-soft: #ededfb;
+  --color-brand-solid: #3730a3;
+  --color-brand-solid-hover: #312e81;
+  --color-brand-tint: #c7c5f4;
+  --color-accent: #b45309;
+  --color-accent-ink: #8a4207;
+  --color-accent-soft: #fdf3e3;
+  --color-positive: #0f7a5a;
+  --color-positive-soft: #e6f6ef;
+  --color-negative: #b02a37;
+  --color-negative-soft: #fdeef0;
 
-  --radius-panel: 0.875rem;
-  --radius-field: 0.5625rem;
+  /*
+   * The cover of the ledger: the one dark surface on the home screen. It holds
+   * the money that exists, so it is the first thing the eye meets. Everything
+   * below it is paper. The three companion values keep text and rules legible
+   * on the cover, in both themes.
+   */
+  --color-cover: #211d5c;
+  --color-cover-ink: #f7f7ff;
+  --color-cover-soft: #c4c2e7;
+  --color-cover-line: rgb(255 255 255 / 0.15);
 
-  --shadow-panel: 0 1px 2px 0 rgb(21 33 29 / 0.05);
+  --radius-panel: 1rem;
+  --radius-field: 0.625rem;
+  --radius-sheet: 1.25rem;
+
+  --shadow-panel: 0 1px 2px 0 rgb(20 22 43 / 0.04), 0 1px 3px 0 rgb(20 22 43 / 0.03);
+  --shadow-lift: 0 10px 30px -18px rgb(20 22 43 / 0.28);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
@@ -38,7 +63,19 @@
     scroll-padding-top: 5rem;
   }
 
-  /* Touch devices get finger-sized controls without changing desktop density. */
+  /*
+   * Phones and touch devices get finger-sized controls without changing
+   * desktop density. The width rule covers narrow windows too, where a
+   * pointer may be fine but the layout is still thumb-first.
+   */
+  @media (max-width: 767.98px) {
+    .btn-primary,
+    .btn-secondary,
+    .btn-ghost {
+      min-height: 44px;
+    }
+  }
+
   @media (pointer: coarse) {
     .field,
     input.field,
@@ -48,8 +85,9 @@
     }
 
     .btn-primary,
-    .btn-secondary {
-      min-height: 42px;
+    .btn-secondary,
+    .btn-ghost {
+      min-height: 44px;
     }
 
     nav a {
@@ -109,14 +147,14 @@
     border-radius: var(--radius-field);
     border: 1px solid var(--color-line-strong);
     background-color: var(--color-surface);
-    padding: 0.5rem 0.75rem;
+    padding: 0.5625rem 0.8125rem;
     font-size: 0.9375rem;
     color: var(--color-ink);
-    transition: border-color 120ms ease, box-shadow 120ms ease;
+    transition: border-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
   }
 
   .field::placeholder {
-    color: color-mix(in srgb, var(--color-ink-faint) 80%, transparent);
+    color: var(--color-ink-faint);
   }
 
   .field:hover {
@@ -155,19 +193,26 @@
     gap: 0.5rem;
     border-radius: var(--radius-field);
     background-color: var(--color-brand-solid);
-    padding: 0.5625rem 0.9375rem;
+    padding: 0.625rem 1rem;
     font-size: 0.875rem;
     font-weight: 500;
+    letter-spacing: -0.005em;
     color: #fff;
-    transition: background-color 140ms ease;
+    transition:
+      background-color 160ms var(--ease-out),
+      transform 120ms var(--ease-out);
   }
 
   .btn-primary:hover {
     background-color: var(--color-brand-solid-hover);
   }
 
+  .btn-primary:active {
+    transform: scale(0.985);
+  }
+
   .btn-primary:disabled {
-    opacity: 0.6;
+    opacity: 0.55;
   }
 
   .btn-secondary {
@@ -178,26 +223,30 @@
     border-radius: var(--radius-field);
     border: 1px solid var(--color-line-strong);
     background-color: var(--color-surface);
-    padding: 0.5rem 0.875rem;
+    padding: 0.5625rem 0.9375rem;
     font-size: 0.875rem;
     font-weight: 500;
     color: var(--color-ink);
-    transition: background-color 140ms ease, border-color 140ms ease;
+    transition:
+      background-color 160ms var(--ease-out),
+      border-color 160ms var(--ease-out);
   }
 
   .btn-secondary:hover {
     background-color: var(--color-sunken);
+    border-color: color-mix(in srgb, var(--color-line-strong) 60%, var(--color-ink-faint));
   }
 
   .btn-ghost {
     display: inline-flex;
     align-items: center;
     gap: 0.375rem;
-    border-radius: var(--radius-field);
-    padding: 0.375rem 0.5rem;
+    border-radius: calc(var(--radius-field) - 2px);
+    padding: 0.4375rem 0.5625rem;
     font-size: 0.8125rem;
     font-weight: 500;
     color: var(--color-ink-soft);
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out);
   }
 
   .btn-ghost:hover {
@@ -212,38 +261,101 @@
     box-shadow: var(--shadow-panel);
   }
 
-  .rule-table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-
-  .rule-table th {
-    padding: 0.625rem 1rem;
-    text-align: start;
-    font-size: 0.75rem;
+  /*
+   * A muted label above a figure. One step quieter than a caption, so the eye
+   * lands on the number first.
+   */
+  .eyebrow {
+    font-size: 0.6875rem;
     font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--color-ink-faint);
-    border-bottom: 1px solid var(--color-line);
-    white-space: nowrap;
   }
 
-  .rule-table td {
-    padding: 0.8125rem 1rem;
-    border-bottom: 1px solid var(--color-line);
-    font-size: 0.875rem;
-    vertical-align: middle;
+  /*
+   * Money is the subject of this product. Every amount is tabular, so columns
+   * of figures line up across rows and a number never shifts its neighbours as
+   * digits change.
+   */
+  .money {
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    letter-spacing: -0.01em;
   }
 
-  .rule-table tbody tr:last-child td {
+  .hairline {
+    height: 1px;
+    background-color: var(--color-line);
+  }
+
+  /* Mobile bottom navigation: a single calm bar, safe-area aware. */
+  .bottom-nav {
+    padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+    background-color: color-mix(in srgb, var(--color-surface) 92%, transparent);
+    backdrop-filter: saturate(160%) blur(16px);
+    box-shadow: 0 -1px 0 var(--color-line);
+  }
+
+  @keyframes sheet-rise {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+
+  /* A bottom sheet is a dialog that rises from the bottom edge on a phone. */
+  .sheet-panel {
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    border: 1px solid var(--color-line);
     border-bottom: 0;
+    background-color: var(--color-surface);
+    box-shadow: 0 -18px 48px -24px rgb(20 22 43 / 0.4);
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
   }
 
-  .rule-table tbody tr {
-    transition: background-color 120ms ease;
+  /*
+   * Loading placeholders.
+   *
+   * A skeleton mirrors the shape of what is arriving, so the layout does not
+   * jump when data lands. The shimmer is one composited transform, and the
+   * reduced-motion rule above turns it off for anyone who asked for that.
+   */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background-color: color-mix(in srgb, var(--color-line) 70%, var(--color-sunken));
   }
 
-  .rule-table tbody tr:hover {
-    background-color: color-mix(in srgb, var(--color-paper) 60%, var(--color-surface));
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--color-surface) 65%, transparent),
+      transparent
+    );
+    animation: skeleton-sweep 1.4s ease-in-out infinite;
+  }
+
+  @keyframes skeleton-sweep {
+    100% {
+      transform: translateX(100%);
+    }
+  }
+
+  /* Empty and error surfaces share one frame so they never look like a bug. */
+  .state-surface {
+    border-radius: var(--radius-panel);
+    border: 1px dashed var(--color-line-strong);
+    background-color: color-mix(in srgb, var(--color-surface) 70%, transparent);
   }
 }
 
@@ -271,57 +383,73 @@
   --layer-drawer: 50;
   --layer-dialog: 60;
   --layer-skip: 70;
+  /* Height reserved for the bottom navigation, at every width. */
+  --nav-bottom: 4.5rem;
 }
 
+/* Sophisticated dark: near-black indigo, never pure black, with one lift in
+   surface tone so cards read as layers rather than one flat sheet. */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --color-paper: #0d1310;
-  --color-surface: #151d18;
-  --color-sunken: #1c2620;
-  --color-ink: #e8efe9;
-  --color-ink-soft: #a6b4ac;
-  --color-ink-faint: #8b9a92;
-  --color-line: #25322b;
-  --color-line-strong: #36453c;
-  --color-brand: #8ed6b5;
-  --color-brand-hover: #b0e6cb;
-  --color-brand-soft: #17312a;
-  --color-brand-solid: #1f7a5f;
-  --color-brand-solid-hover: #1a6650;
-  --color-accent: #d9a25a;
-  --color-accent-ink: #f0c68c;
+  --color-paper: #0a0b14;
+  --color-surface: #12141f;
+  --color-sunken: #1a1c2b;
+  --color-ink: #edeef7;
+  --color-ink-soft: #a6abc4;
+  --color-ink-faint: #81869f;
+  --color-line: #222435;
+  --color-line-strong: #32364c;
+  --color-brand: #b3b0ff;
+  --color-brand-hover: #cbc9ff;
+  --color-brand-soft: #1c1c3a;
+  --color-brand-solid: #4f46e5;
+  --color-brand-solid-hover: #4338ca;
+  --color-brand-tint: #3730a3;
+  --color-accent: #e0a76b;
+  --color-accent-ink: #f2c795;
   --color-accent-soft: #2a2114;
-  --color-positive: #7ad4a8;
-  --color-positive-soft: #142a20;
-  --color-negative: #f09a8d;
-  --color-negative-soft: #2c1a17;
-  --shadow-panel: 0 1px 2px 0 rgb(0 0 0 / 0.45);
+  --color-positive: #5fd3a6;
+  --color-positive-soft: #102a22;
+  --color-negative: #f0949a;
+  --color-negative-soft: #2c1619;
+  --color-cover: #262850;
+  --color-cover-ink: #f1f2fb;
+  --color-cover-soft: #b8bcd6;
+  --color-cover-line: rgb(255 255 255 / 0.12);
+  --shadow-panel: 0 1px 2px 0 rgb(0 0 0 / 0.5);
+  --shadow-lift: 0 14px 36px -20px rgb(0 0 0 / 0.8);
 }
 
 @media (prefers-color-scheme: dark) {
   html[data-theme="system"] {
     color-scheme: dark;
-    --color-paper: #0d1310;
-    --color-surface: #151d18;
-    --color-sunken: #1c2620;
-    --color-ink: #e8efe9;
-    --color-ink-soft: #a6b4ac;
-    --color-ink-faint: #8b9a92;
-    --color-line: #25322b;
-    --color-line-strong: #36453c;
-    --color-brand: #8ed6b5;
-    --color-brand-hover: #b0e6cb;
-    --color-brand-soft: #17312a;
-    --color-brand-solid: #1f7a5f;
-    --color-brand-solid-hover: #1a6650;
-    --color-accent: #d9a25a;
-    --color-accent-ink: #f0c68c;
+    --color-paper: #0a0b14;
+    --color-surface: #12141f;
+    --color-sunken: #1a1c2b;
+    --color-ink: #edeef7;
+    --color-ink-soft: #a6abc4;
+    --color-ink-faint: #81869f;
+    --color-line: #222435;
+    --color-line-strong: #32364c;
+    --color-brand: #b3b0ff;
+    --color-brand-hover: #cbc9ff;
+    --color-brand-soft: #1c1c3a;
+    --color-brand-solid: #4f46e5;
+    --color-brand-solid-hover: #4338ca;
+    --color-brand-tint: #3730a3;
+    --color-accent: #e0a76b;
+    --color-accent-ink: #f2c795;
     --color-accent-soft: #2a2114;
-    --color-positive: #7ad4a8;
-    --color-positive-soft: #142a20;
-    --color-negative: #f09a8d;
-    --color-negative-soft: #2c1a17;
-    --shadow-panel: 0 1px 2px 0 rgb(0 0 0 / 0.45);
+    --color-positive: #5fd3a6;
+    --color-positive-soft: #102a22;
+    --color-negative: #f0949a;
+    --color-negative-soft: #2c1619;
+    --color-cover: #262850;
+    --color-cover-ink: #f1f2fb;
+    --color-cover-soft: #b8bcd6;
+    --color-cover-line: rgb(255 255 255 / 0.12);
+    --shadow-panel: 0 1px 2px 0 rgb(0 0 0 / 0.5);
+    --shadow-lift: 0 14px 36px -20px rgb(0 0 0 / 0.8);
   }
 }
 

@@ -65,7 +65,8 @@ export function SecuritySection({
                   )}
                 </p>
                 <p className="mt-0.5 truncate text-[11px] text-ink-faint">
-                  {device.ip ?? "—"} · {device.lastSeenAt.slice(0, 16).replace("T", " ")}
+                  {device.ip ? `${device.ip} · ` : ""}
+                  {device.lastSeenAt.slice(0, 16).replace("T", " ")}
                 </p>
               </div>
               <form action={revokeSessionAction}>

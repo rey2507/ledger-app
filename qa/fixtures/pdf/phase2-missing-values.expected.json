@@ -1,0 +1,13 @@
+{
+  "bank": "Synthetic Bank D",
+  "account": "XX3456",
+  "file": "phase2-missing-values.pdf",
+  "verified": true,
+  "openingBalance": "1,000.00",
+  "closingBalance": "850.00",
+  "rows": [
+    { "date": "07/04/2026", "direction": "debit", "amount": "300.00", "balance": "700.00", "reference": "000451", "narration": "CHQ PAID" },
+    { "date": null, "direction": "credit", "amount": "200.00", "balance": "900.00", "reference": "000452", "narration": "CHQ RETURN" },
+    { "date": "08/04/2026", "direction": null, "amount": null, "balance": "850.00", "reference": null, "narration": "BANK CHARGE" }
+  ]
+}

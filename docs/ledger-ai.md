@@ -1,0 +1,105 @@
+# Ledger AI — implementation notes
+
+Ledger AI is the assistant in the floating button and the header sparkle. It is
+voice-first on browsers that support speech, and it answers from this
+business's ledger only.
+
+## How a question is answered
+
+1. **Read the question** — `src/lib/ledger-ai/intent.ts` maps the words to an
+   intent (received, spent, profit, receivables, payables, balances, biggest
+   expenses, compare, pending, summary, verification, party, record) and a
+   period (today, week, last week, month, last month, year, all).
+2. **Compute the figures** — `src/lib/ledger-ai/facts.ts` calls the existing
+   read models (`getFinancialSummary`, `getDashboard`, `openItemsQuery`,
+   `partiesQuery`) and one category query, every one filtered on the session's
+   `business_id`. Amounts stay in integer paise.
+3. **Word the answer** — `src/lib/ledger-ai/answer.ts` sends only those totals,
+   a few names and a few bill references to Workers AI. The prompt forbids
+   calculation, invention and advice.
+4. **Check the reply** — `src/lib/ledger-ai/guard.ts` rejects any reply that
+   contains a number the server did not compute, or markup. A rejected reply is
+   replaced by the fixed sentence.
+5. **Fallback** — no credentials, a timeout, a rate limit, a network error or an
+   exhausted daily budget all produce the fixed sentence. The person still gets
+   a correct figure.
+
+The model never queries the database, never sees a transaction id, and cannot
+write. A write request becomes a link to `/intake?text=…`, where the existing
+review screen shows the draft and the person confirms it.
+
+## Spend guard
+
+`src/lib/ai/budget.ts` claims one slot from `sms_ai_usage` before a model call.
+It uses the same per-business row as the SMS parser, because a trigger on that
+table requires the scope id to equal the business id. One ceiling therefore
+covers every optional AI call: `KHATA_SMS_AI_DAILY_LIMIT`, 100 a day by
+default. When the slot is refused, Ledger AI uses the fixed sentences and still
+answers correctly.
+
+## Voice
+
+- Recognition uses `SpeechRecognition`/`webkitSpeechRecognition` in the browser.
+  The audio never reaches Ledger App or Cloudflare; only the transcript does.
+- `src/lib/ledger-ai/language.ts` detects script (Devanagari, Tamil, Bengali,
+  Telugu, Kannada, Malayalam, Gujarati, Gurmukhi, Odia, Arabic) and romanised
+  Hindi by vocabulary, so "kitna paisa aaya is mahine" is Hindi, not English.
+- A short or unclear utterance is not sent. The words stay in the text box and
+  the panel asks for a repeat, so a wrong language is never assumed.
+- Speech synthesis reads the answer when the browser has it, in the detected
+  language tag. A stop control cancels it.
+- Typing works in every state and is the fallback when speech is unsupported,
+  blocked or has no microphone.
+
+## Verified
+
+- `npx tsc --noEmit` and `npm run build` pass.
+- `npm run test:ledger-ai` — 40 offline checks (mocked model): request shape,
+  token placement, missing credentials, timeout, network failure, HTTP 429,
+  number grounding, fabricated figure rejection, period math, language and
+  code-switching detection, write-intent proposal, budget stop, empty ledger.
+- Live Cloudflare inference is **not** re-run here. The last proven live call is
+  recorded in `docs/cloudflare-ai.md` (preview, 2026-12-13).
+
+## Live verification on 2026-12-13
+
+- `node qa/ai-connectivity.cjs --live` → **FAIL (missing_credentials)**. No
+  `CLOUDFLARE_ACCOUNT_ID` or `CLOUDFLARE_API_TOKEN` exists in this workspace, so
+  no live model call was made. The last proven live call remains 2026-12-13 on
+  the preview Worker, recorded in `docs/cloudflare-ai.md`.
+- `node qa/live-ledger-check.cjs` → **29 passed, 0 failed**. It opens a
+  short-lived session for the seeded owner, asks four month questions and one
+  last-month expense question over HTTP, and compares each answer with the
+  read models. It also signs in to a second business and proves that none of
+  the first business's names or totals appear. Session rows are deleted after
+  the run; no ledger row is written.
+- Browser, real signed-in session: the panel opened from the dashboard button;
+  text questions returned the same figures; microphone permission denial showed
+  the help message; with speech recognition removed, the microphone was
+  disabled and the panel said speech is unavailable while the text box stayed
+  usable. Speech input in Hindi, English and Hinglish, transcript display,
+  automatic detection on real audio, spoken output and stop-speaking could not
+  be tested: the cloud browser has no microphone and no speech voices
+  (`speechSynthesis.getVoices()` returned 0).
+
+## A note on negative figures
+
+A reversal in the selected period can make cash receipts negative. The fixed
+sentence carries the minus and says a reversal is included; the model is skipped
+for that period, because a model can invert a sign in prose. This was found by
+the authenticated check: December 2026 holds one reversal and no receipt.
+
+## Known limits
+
+1. No Cloudflare credentials exist in this workspace, so the model path ran only
+   against a mocked `fetch`, and live inference is unverified. The rules path is
+   what the local app uses.
+2. Speech input and spoken output are unverified on real audio: the cloud
+   browser has no microphone and no voices. Permission denial, unsupported
+   browsers and the text fallback were verified in a real browser.
+3. Speech recognition availability depends on the browser. Chrome and Edge
+   expose it; Firefox often does not, and the panel then says so and accepts
+   typing.
+4. Speech synthesis voices for some Indian languages are missing on many
+   desktop systems; the answer is always shown as text.
+5. Source maps still need `SENTRY_AUTH_TOKEN` at build time; unrelated to AI.

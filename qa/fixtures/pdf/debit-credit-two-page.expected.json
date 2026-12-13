@@ -1,0 +1,16 @@
+{
+  "bank": "Synthetic Bank H",
+  "account": "XX1234",
+  "file": "debit-credit-two-page.pdf",
+  "verified": true,
+  "openingBalance": "15,900.00",
+  "closingBalance": "1,36,800.28",
+  "rows": [
+    { "date": "01/04/2026", "direction": "credit", "amount": "2,500.00", "balance": "18,400.00", "reference": "900000111222", "narration": "UPI/RAVI KUMAR" },
+    { "date": "02/04/2026", "direction": "credit", "amount": "1,23,456.78", "balance": "1,41,856.78", "reference": "N123456789", "narration": "NEFT CR ABC TRADERS" },
+    { "date": "03/04/2026", "direction": "debit", "amount": "486.00", "balance": "1,41,370.78", "reference": "900000222333", "narration": "UPI/SUPPLIER CO" },
+    { "date": "04/04/2026", "direction": "debit", "amount": "5,000.00", "balance": "1,36,370.78", "reference": null, "narration": "ATM WDL CASH" },
+    { "date": "05/04/2026", "direction": "credit", "amount": "750.00", "balance": "1,37,120.78", "reference": "900000333444", "narration": "IMPS/RAVI KUMAR" },
+    { "date": "06/04/2026", "direction": "debit", "amount": "320.50", "balance": "1,36,800.28", "reference": "900000444555", "narration": "UPI/SWIGGY" }
+  ]
+}

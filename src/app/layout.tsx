@@ -5,6 +5,7 @@ import { getLocale, getTheme } from "@/lib/workspace";
 import { localeDir } from "@/lib/i18n/config";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { RegisterServiceWorker } from "@/components/pwa-register";
+import { PhoneGate } from "@/components/phone-gate";
 
 const sans = Instrument_Sans({
   subsets: ["latin"],
@@ -74,7 +75,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     >
       <body>
         <RegisterServiceWorker />
-        {children}
+        {/* Phone-only for now: a wide screen hides the app and shows the gate.
+            Remove this wrapper and <PhoneGate /> when the computer version ships. */}
+        <div className="min-[900px]:hidden">{children}</div>
+        <PhoneGate />
       </body>
     </html>
   );

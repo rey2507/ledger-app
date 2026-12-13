@@ -4,7 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { getTranslator, type DictKey } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
 
-type Phase = "idle" | "starting" | "waiting" | "notice";
+type Phase = "idle" | "starting" | "waiting" | "choosing" | "notice";
+
+/** One masked number the person can pick; the value stays on the server. */
+interface Choice {
+  index: number;
+  mask: string;
+}
 
 /**
  * Truecaller one-tap, mobile web.
@@ -54,6 +60,7 @@ interface StatusBody {
   flowInvoked?: boolean;
   failure?: string | null;
   ref?: string;
+  choices?: Choice[];
 }
 
 /**
@@ -89,6 +96,12 @@ export function TruecallerButton({
   const [notice, setNotice] = useState("");
   const [hint, setHint] = useState("");
   const [reference, setReference] = useState("");
+  const [choices, setChoices] = useState<Choice[]>([]);
+  const [pendingNonce, setPendingNonce] = useState("");
+  const [choiceIndex, setChoiceIndex] = useState(-1);
+  const [confirmPhone, setConfirmPhone] = useState("");
+  const [choiceError, setChoiceError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const abandoned = useRef(false);
 
   useEffect(() => {
@@ -146,6 +159,19 @@ export function TruecallerButton({
       if (body.ref) setReference(body.ref);
       if (body.flowInvoked) handshake = true;
 
+      if (body.status === "choosing") {
+        // Truecaller verified more than one number. The server will not pick for
+        // the person, so ask; polling stops until there is an answer.
+        setChoices(body.choices ?? []);
+        setPendingNonce(nonce);
+        setChoiceIndex(-1);
+        setConfirmPhone("");
+        setChoiceError("");
+        setHint("");
+        setPhase("choosing");
+        return;
+      }
+
       if (body.status === "verified" && body.redirect) {
         window.location.assign(body.redirect);
         return;
@@ -172,6 +198,10 @@ export function TruecallerButton({
     setNotice("");
     setHint("");
     setReference("");
+    setChoices([]);
+    setChoiceIndex(-1);
+    setConfirmPhone("");
+    setChoiceError("");
     setPhase("starting");
 
     let nonce = "";
@@ -209,12 +239,51 @@ export function TruecallerButton({
     void poll(nonce);
   }
 
+  async function submitChoice() {
+    if (submitting || choiceIndex < 0 || !pendingNonce) return;
+    setSubmitting(true);
+    setChoiceError("");
+    try {
+      const response = await fetch("/login/truecaller/choose", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ nonce: pendingNonce, index: choiceIndex, phone: confirmPhone }),
+        credentials: "same-origin",
+      });
+      const data = (await response.json().catch(() => null)) as { error?: string; ref?: string } | null;
+      if (response.ok) {
+        // The choice is recorded; the normal poll now claims it and issues the
+        // session, exactly as for a single-number verification.
+        setPhase("waiting");
+        void poll(pendingNonce);
+        return;
+      }
+      if (data?.error === "mismatch") {
+        setChoiceError(t("auth.truecallerChooseMismatch"));
+        return;
+      }
+      if (data?.error === "throttled") {
+        fallBack(t("auth.truecallerFailed"), data.ref);
+        return;
+      }
+      fallBack(t("auth.truecallerExpired"), data?.ref);
+    } catch {
+      setChoiceError(t("auth.truecallerChooseMismatch"));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function cancel() {
     abandoned.current = true;
     setPhase("idle");
     setNotice("");
     setHint("");
     setReference("");
+    setChoices([]);
+    setChoiceIndex(-1);
+    setConfirmPhone("");
+    setChoiceError("");
     focusPhone();
   }
 
@@ -238,32 +307,100 @@ export function TruecallerButton({
     );
   }
 
-  const busy = phase === "starting" || phase === "waiting";
+  const busy = phase === "starting" || phase === "waiting" || phase === "choosing";
 
   return (
     <div className="mt-5">
-      <button
-        type="button"
-        onClick={begin}
-        disabled={busy}
-        aria-busy={phase === "waiting"}
-        className="btn-primary h-12 w-full justify-center gap-2 text-[15px]"
-      >
-        {busy && (
-          <span
-            aria-hidden
-            className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+      {phase !== "choosing" && (
+        <>
+          <button
+            type="button"
+            onClick={begin}
+            disabled={busy}
+            aria-busy={phase === "waiting"}
+            className="btn-primary h-12 w-full justify-center gap-2 text-[15px]"
+          >
+            {busy && (
+              <span
+                aria-hidden
+                className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
+              />
+            )}
+            {phase === "waiting"
+              ? t("auth.truecallerWaiting")
+              : phase === "notice"
+                ? t("auth.truecallerRetry")
+                : t("auth.truecaller")}
+          </button>
+          <p className="mt-2 text-center text-[11px] leading-relaxed text-ink-faint">
+            {t("auth.truecallerHint")}
+          </p>
+        </>
+      )}
+
+      {phase === "choosing" && (
+        <div className="rounded-field border border-line bg-paper px-3 py-3">
+          <p className="text-[12px] leading-relaxed text-ink-soft">
+            {t("auth.truecallerChooseTitle")}
+          </p>
+          <fieldset className="mt-2" disabled={submitting}>
+            <legend className="sr-only">{t("auth.truecallerChooseTitle")}</legend>
+            {choices.map((choice) => (
+              <label
+                key={choice.index}
+                className="flex items-center gap-2 py-1 text-[13px] leading-relaxed text-ink"
+              >
+                <input
+                  type="radio"
+                  name="truecaller-choice"
+                  value={choice.index}
+                  checked={choiceIndex === choice.index}
+                  onChange={() => setChoiceIndex(choice.index)}
+                />
+                <span className="font-mono">{choice.mask}</span>
+              </label>
+            ))}
+          </fieldset>
+          <label
+            htmlFor="truecaller-confirm"
+            className="mt-2 block text-[12px] leading-relaxed text-ink-soft"
+          >
+            {t("auth.truecallerChooseConfirm")}
+          </label>
+          <input
+            id="truecaller-confirm"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel-national"
+            enterKeyHint="done"
+            value={confirmPhone}
+            onChange={(event) => setConfirmPhone(event.target.value)}
+            disabled={submitting}
+            placeholder="98765 43210"
+            className="field mt-1 h-11 w-full"
           />
-        )}
-        {phase === "waiting"
-          ? t("auth.truecallerWaiting")
-          : phase === "notice"
-            ? t("auth.truecallerRetry")
-            : t("auth.truecaller")}
-      </button>
-      <p className="mt-2 text-center text-[11px] leading-relaxed text-ink-faint">
-        {t("auth.truecallerHint")}
-      </p>
+          {choiceError && (
+            <p role="alert" className="mt-2 text-[12px] leading-relaxed text-ink-soft">
+              {choiceError}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={submitChoice}
+            disabled={submitting || choiceIndex < 0 || !confirmPhone.trim()}
+            className="btn-primary mt-3 h-11 w-full justify-center text-[14px]"
+          >
+            {t("auth.truecallerChooseSubmit")}
+          </button>
+          <button
+            type="button"
+            onClick={focusPhone}
+            className="mt-2 w-full text-center text-[12px] text-ink-soft underline-offset-4 hover:underline"
+          >
+            {t("auth.truecallerUseOtp")}
+          </button>
+        </div>
+      )}
 
       {phase === "waiting" && hint && (
         <p

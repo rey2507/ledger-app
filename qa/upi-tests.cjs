@@ -359,7 +359,9 @@ function buildZip(files) {
 
   await run(`SELECT 1`);
   const version = await one(`SELECT value FROM schema_meta WHERE key = 'version'`);
-  check("schema is at v8", version && String(version.value) === "8", `got ${version && version.value}`);
+  // v19 added the SMS confirmation claim table. The pin moves with the schema
+  // so a half-applied migration is still caught here.
+  check("schema is at v19", version && String(version.value) === "19", `got ${version && version.value}`);
 
   const a = await seedBusiness("Alpha Traders", "a");
   const b = await seedBusiness("Beta Studio", "b");

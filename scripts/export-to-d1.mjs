@@ -30,6 +30,8 @@ const TABLES = [
   "ledger_accounts",
   "financial_accounts",
   "parties",
+  "party_roles",
+  "party_accounts",
   "categories",
   "transactions",
   "journal_lines",

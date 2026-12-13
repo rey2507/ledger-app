@@ -13,16 +13,28 @@ is never required.
 /welcome          name, business name, language (all optional, skippable)
 ```
 
-Sign-up and sign-in are the same call. A verified number that has no account
-gets one, with a starter workspace (cash + bank accounts, sales/purchases/rent
-categories) so `sessions.active_business_id` is always a real tenant. An
-existing number resolves to its existing account — the unique index on
-`phone_identities.phone_e164` is the duplicate-account guard, and a race between
+A sign-in code is sent only to a number that already belongs to an account.
+`startOtp` normalizes the number and looks it up in `phone_identities` on the
+server. An unregistered number gets the same challenge, the same code screen,
+the same five-minute expiry and the same "that code is not correct" answer, but
+the challenge is written with delivery switched off: no SMS is dispatched and
+the public response cannot be used to learn which numbers are registered.
+
+A verified sign-in code never creates an account. `resolveAccount` runs with
+`create: false` for OTP, so the second gate also refuses if an identity
+disappeared between issuing and verifying. The remaining account-creating path
+is Truecaller's first verification, unchanged, where the unique index on
+`phone_identities.phone_e164` is the duplicate-account guard and a race between
 two signups leaves exactly one account.
+
+There is no separate self-serve sign-up screen: a new business is created by a
+Truecaller first verification (or by the operator), and an existing email /
+password account can attach a phone from Settings. A dedicated sign-up flow is a
+product decision that has not been built.
 
 Multi-tenancy and roles are unchanged: a session resolves a membership, and
 every action re-checks the role. Existing email/password accounts still work at
-`/login/password` and can attach a phone from Settings.
+`/login/password`.
 
 ## 2. Providers
 
@@ -89,10 +101,23 @@ tested locally; the button stays hidden rather than pretending to work.
 - **Abuse limits:** DB-backed counters (`auth_throttle`) — 1 send/60 s per
   number, 5 sends/hour per number, 20/hour per IP, verify-failure cap per IP. An
   in-memory limiter would be per-isolate on Workers and therefore useless.
-- **Enumeration:** `startOtp` never looks up whether an account exists, and
-  sign-up/sign-in share one response shape. Recovery likewise writes its request
-  before sending anything, so the response does not depend on the old number
-  having an account.
+- **Resend:** issues a fresh challenge and the code screen switches to that new
+  challenge id, so the newly sent code is the one that verifies. The 60-second
+  cooldown and hourly caps above are the only limits on repeat sends.
+- **Delivery wording:** every OTP screen shows one sentence on failure —
+  "We couldn't send your verification code right now. Please try again shortly."
+  — and the provider name, missing variables and HTTP status stay in the server
+  log (`otp.sms_unavailable`). No "code sent" state is shown; the code screen
+  says only that a code is on its way *if* the number is registered.
+- **Eligibility:** a sign-in code is only dispatched when the normalized number
+  has a `phone_identities` row. The check is server-side; nothing the browser
+  sends is treated as proof of ownership. Phone change and recovery are the two
+  flows allowed to verify a number that is not an account identifier yet.
+- **Enumeration:** registered and unregistered numbers get the same accepted
+  response, challenge id shape, provider name, expiry and failure text, while
+  only a registered number is handed to the provider. Recovery likewise writes
+  its request before sending anything, so its response does not depend on the
+  old number having an account.
 - **Sessions:** opaque random token in an httpOnly, SameSite=Lax, Secure cookie;
   only its SHA-256 is stored. Sessions are listed in Settings with device label,
   IP and last seen, and revoking one deletes the row (scoped to the owner).
@@ -113,24 +138,57 @@ tested locally; the button stays hidden rather than pretending to work.
 
 | Variable | Purpose |
 | --- | --- |
-| `KHATA_OTP_PEPPER` | **required in production**; keys the OTP and recovery hashes |
+| `KHATA_OTP_PEPPER` | **required in production**; keys the OTP and recovery hashes. It is separate from the SMS settings: without it no OTP hash can be built, so phone sign-in cannot run at all |
 | `KHATA_SMS_PROVIDER` | `msg91` (default), `twilio`, `console` |
-| `MSG91_AUTH_KEY`, `MSG91_OTP_TEMPLATE_ID`, `KHATA_DLT_HEADER`, `KHATA_DLT_ENTITY_ID` | MSG91 + DLT |
+| `MSG91_AUTH_KEY`, `MSG91_OTP_TEMPLATE_ID` | MSG91 SendOTP (v5). These two are the whole MSG91 configuration |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Twilio |
 | `TRUECALLER_PARTNER_KEY`, `TRUECALLER_PARTNER_NAME` | optional one-tap (Web app key) |
 | `KHATA_ALLOW_CONSOLE_SMS=1` | development only: write codes to `.logs/otp-dev.txt` (0600) |
+
+### 4.1 MSG91 and DLT: which identifier lives where
+
+Five identifiers exist for an Indian OTP. Only two of them are read by this
+app; the other three are set in the MSG91 dashboard.
+
+| Identifier | What it is | Where it is set |
+| --- | --- | --- |
+| MSG91 auth key | The account API key. Sent as the `authkey` header | `MSG91_AUTH_KEY` |
+| MSG91 OTP template id | The MSG91 template that holds the message text. Sent as `template_id` | `MSG91_OTP_TEMPLATE_ID` |
+| DLT Principal Entity ID | The operator registration of the business as a sender | MSG91 dashboard, Sender ID section |
+| Approved DLT sender/header | The 6-character header the operator approved | MSG91 dashboard, mapped to the Sender ID |
+| DLT content template id | The operator-approved message template | MSG91 dashboard, on the OTP template |
+
+The v5 SendOTP call is
+`POST https://control.msg91.com/api/v5/otp?template_id=…&mobile=91…&otp=…&otp_expiry=5&realTimeResponse=1`
+with the `authkey` and `content-type: application/json` headers. The documented
+contract has no `sender` and no `DLT_TE_ID` parameter, so the app sends neither:
+the OTP template carries the DLT content template id and picks the sender, and
+the header and Principal Entity ID are mapped to the MSG91 account.
+
+A send counts as delivered only when the body says so. MSG91 answers most
+refusals with HTTP 200 and `{"type":"error",…}`, so the response body is
+parsed and must hold a non-error object; anything else throws, the challenge is
+burned, and the browser sees only the single delivery sentence.
+
+Without the DLT registration no code reaches the number, even with both
+variables correct. That step is the customer's and cannot be done in code.
 
 ## 5. What has been verified, and what has not
 
 Verified on the Node preview (real browser, Chromium):
 
-- `+91` entry → OTP challenge → 6-digit verification → `/welcome` → dashboard.
-- New account created with **no email and no password**, own business, owner
-  membership, session bound to that business, schema v5, onboarding audit event.
+- `+91` entry → OTP challenge → 6-digit verification → dashboard, for a number
+  that already had an account.
 - Welcome screen updated the person's name, renamed the business, switched the
   interface to Hindi, and the dashboard rendered in Hindi.
 - Duplicate number rejected by the unique index.
 - OTP challenge stored hashed, consumed after one successful attempt.
+- `qa/otp-login-tests.cjs` — 43/43: an existing account signs in and gets a
+  session; an unregistered number gets the same response, no SMS, no account
+  and no usable code; provider-missing, invalid-number, repeat, concurrent,
+  expired and reused-code cases; the single customer-facing delivery sentence
+  in both locales, with no provider or deployment wording; Truecaller/OTP
+  fallback.
 
 Truecaller, server side only (dummy local key, no real credential):
 
@@ -145,6 +203,8 @@ Not verified:
 
 - A real Truecaller consent sheet, approval and callback on a deployed origin.
 - Real SMS delivery (no provider credentials; the development sender was used).
+  The published preview has no MSG91 variables, so `/login` shows the
+  single friendly delivery message; see section 4 for the two names.
 - Truecaller one-tap with a real partner key on a physical Android device — the
   remaining gate, not something a mock can stand in for.
 - Recovery, phone change and device revocation were implemented and type-check

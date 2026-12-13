@@ -2,6 +2,7 @@ import { one } from "@/lib/db";
 import { getWorkspace } from "@/lib/auth/context";
 import { getAttachmentStore, UnsafeEvidencePathError } from "@/lib/attachments/store";
 import { ALLOWED_UPLOAD_MIMES } from "@/lib/storage";
+import { EVIDENCE_CONTENT_SECURITY_POLICY } from "@/lib/security/headers";
 
 export async function GET(
   _request: Request,
@@ -37,7 +38,7 @@ export async function GET(
         "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(row.filename)}`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Content-Security-Policy": EVIDENCE_CONTENT_SECURITY_POLICY,
         "Cross-Origin-Resource-Policy": "same-origin",
       },
     });

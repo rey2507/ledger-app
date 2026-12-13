@@ -1,5 +1,5 @@
-import { all, one } from "../db";
-import { trustBreakdown, type TrustBreakdown } from "../verification";
+import { readQueries, type ReadQuery } from "../db";
+import { trustBreakdownFromRow, trustBreakdownQuery, type TrustBreakdown } from "../verification";
 
 /**
  * One financial read model, built from journal lines and transaction facts.
@@ -56,22 +56,29 @@ interface PartyNetRow {
   net: number;
 }
 
-export async function getFinancialSummary(
+/**
+ * The five reads this summary needs, as plain queries.
+ *
+ * They are independent: none uses a value another returns. Exposing them lets
+ * the home screen and the reports screen send them in the same database batch
+ * as their other reads, so the whole screen waits once instead of five times.
+ */
+export function financialSummaryQueries(
   businessId: string,
   from: string,
   to: string,
-): Promise<FinancialSummary> {
-  // `effective_type` lets a reversal be counted as the negative of whatever it
-  // reversed, so the pair cancels instead of leaving a one-sided figure.
-  const flows =
-    (await one<FlowRow>(
-      `WITH effective AS (
+): Record<"flows" | "partyNets" | "equity" | "ledger" | "evidence", ReadQuery> {
+  return {
+    // `effective_type` lets a reversal be counted as the negative of whatever it
+    // reversed, so the pair cancels instead of leaving a one-sided figure.
+    flows: {
+      params: [businessId, from, to],
+      sql: `WITH effective AS (
          SELECT t.id, t.amount_minor, t.type,
-           CASE WHEN t.type = 'reversal'
-             THEN (SELECT o.type FROM transactions o WHERE o.id = t.reverses_id)
-             ELSE t.type END AS effective_type,
+           CASE WHEN t.type = 'reversal' THEN o.type ELSE t.type END AS effective_type,
            CASE WHEN t.type = 'reversal' THEN -1 ELSE 1 END AS sign
          FROM transactions t
+         LEFT JOIN transactions o ON o.id = t.reverses_id
          WHERE t.business_id = ? AND t.status <> 'draft'
            AND t.business_date BETWEEN ? AND ?
        )
@@ -83,29 +90,90 @@ export async function getFinancialSummary(
          COALESCE(SUM(CASE WHEN type = 'transfer' THEN amount_minor END), 0) AS transfers,
          COUNT(*) AS entries
        FROM effective`,
-      [businessId, from, to],
-    )) ?? {
-      cash_received: 0,
-      cash_paid: 0,
-      income: 0,
-      expenses: 0,
-      transfers: 0,
-      entries: 0,
-    };
+    },
+    // Balances come from journal lines, person by person, never from a net
+    // total that could hide one person's advance inside another person's debt.
+    partyNets: {
+      params: [businessId, businessId, businessId, to],
+      sql: `WITH sides AS (
+         SELECT pa.party_id AS party_id, pa.side AS side, pa.ledger_account_id AS ledger_account_id
+         FROM party_accounts pa WHERE pa.business_id = ?
+         UNION
+         SELECT p.id, p.kind, p.ledger_account_id
+         FROM parties p WHERE p.business_id = ? AND p.is_archived = 0
+       )
+       SELECT s.side AS kind, SUM(jl.debit_minor - jl.credit_minor) AS net
+       FROM sides s
+       JOIN parties p ON p.id = s.party_id
+       JOIN journal_lines jl ON jl.ledger_account_id = s.ledger_account_id
+       JOIN transactions t ON t.id = jl.transaction_id
+       WHERE p.business_id = ? AND p.is_archived = 0
+         AND t.status <> 'draft' AND t.business_date <= ?
+       GROUP BY s.party_id, s.side
+       ORDER BY s.side`,
+    },
+    equity: {
+      params: [businessId, from, to],
+      sql: `SELECT
+         COALESCE(SUM(jl.credit_minor), 0) AS contributions,
+         COALESCE(SUM(jl.debit_minor), 0) AS withdrawals
+       FROM journal_lines jl
+       JOIN transactions t ON t.id = jl.transaction_id
+       JOIN ledger_accounts la ON la.id = jl.ledger_account_id
+       WHERE jl.business_id = ? AND la.kind = 'equity' AND t.status <> 'draft'
+         AND t.business_date BETWEEN ? AND ?`,
+    },
+    ledger: {
+      params: [businessId],
+      sql: `SELECT COALESCE(SUM(debit_minor), 0) AS debit, COALESCE(SUM(credit_minor), 0) AS credit
+       FROM journal_lines WHERE business_id = ?`,
+    },
+    evidence: trustBreakdownQuery(businessId, from, to),
+  };
+}
 
-  // Balances come from journal lines, person by person, never from a net total
-  // that could hide one person's advance inside another person's debt.
-  const partyNets = (await all<PartyNetRow>(
-    `SELECT p.kind, SUM(jl.debit_minor - jl.credit_minor) AS net
-     FROM parties p
-     JOIN journal_lines jl ON jl.ledger_account_id = p.ledger_account_id
-     JOIN transactions t ON t.id = jl.transaction_id
-     WHERE p.business_id = ? AND p.is_archived = 0
-       AND t.status <> 'draft' AND t.business_date <= ?
-     GROUP BY p.id
-     ORDER BY p.kind, p.name`,
-    [businessId, to],
-  )).map((row) => ({ kind: row.kind, net: Number(row.net) }));
+/** Builds the summary from the five row sets. No query runs here. */
+export function financialSummaryFromRows(
+  rows: {
+    flows?: Record<string, unknown>[];
+    partyNets?: Record<string, unknown>[];
+    equity?: Record<string, unknown>[];
+    ledger?: Record<string, unknown>[];
+    evidence?: Record<string, unknown>[];
+  },
+  from: string,
+  to: string,
+): FinancialSummary {
+  const flow = rows.flows?.[0];
+  const flows: FlowRow = {
+    cash_received: Number(flow?.cash_received ?? 0),
+    cash_paid: Number(flow?.cash_paid ?? 0),
+    income: Number(flow?.income ?? 0),
+    expenses: Number(flow?.expenses ?? 0),
+    transfers: Number(flow?.transfers ?? 0),
+    entries: Number(flow?.entries ?? 0),
+  };
+
+  const partyNets = (rows.partyNets ?? []).map((row) => ({
+    kind: row.kind as PartyNetRow["kind"],
+    net: Number(row.net ?? 0),
+  }));
+
+  const equityRow = rows.equity?.[0];
+  const equity = {
+    contributions: Number(equityRow?.contributions ?? 0),
+    withdrawals: Number(equityRow?.withdrawals ?? 0),
+  };
+  const ledgerRow = rows.ledger?.[0];
+  const ledger = {
+    debit: Number(ledgerRow?.debit ?? 0),
+    credit: Number(ledgerRow?.credit ?? 0),
+  };
+
+  const cashReceived = Number(flows.cash_received);
+  const cashPaid = Number(flows.cash_paid);
+  const income = Number(flows.income);
+  const expenses = Number(flows.expenses);
 
   const receivables = partyNets
     .filter((row) => row.kind === "customer")
@@ -119,31 +187,6 @@ export async function getFinancialSummary(
   const supplierAdvances = partyNets
     .filter((row) => row.kind === "supplier")
     .reduce((sum, row) => sum + Math.max(row.net, 0), 0);
-
-  const equity =
-    (await one<{ contributions: number; withdrawals: number }>(
-      `SELECT
-         COALESCE(SUM(jl.credit_minor), 0) AS contributions,
-         COALESCE(SUM(jl.debit_minor), 0) AS withdrawals
-       FROM journal_lines jl
-       JOIN transactions t ON t.id = jl.transaction_id
-       JOIN ledger_accounts la ON la.id = jl.ledger_account_id
-       WHERE jl.business_id = ? AND la.kind = 'equity' AND t.status <> 'draft'
-         AND t.business_date BETWEEN ? AND ?`,
-      [businessId, from, to],
-    )) ?? { contributions: 0, withdrawals: 0 };
-
-  const ledger =
-    (await one<{ debit: number; credit: number }>(
-      `SELECT COALESCE(SUM(debit_minor), 0) AS debit, COALESCE(SUM(credit_minor), 0) AS credit
-       FROM journal_lines WHERE business_id = ?`,
-      [businessId],
-    )) ?? { debit: 0, credit: 0 };
-
-  const cashReceived = Number(flows.cash_received);
-  const cashPaid = Number(flows.cash_paid);
-  const income = Number(flows.income);
-  const expenses = Number(flows.expenses);
 
   return {
     from,
@@ -159,12 +202,28 @@ export async function getFinancialSummary(
     customerAdvances,
     supplierAdvances,
     transfers: Number(flows.transfers),
-    ownerContributions: Number(equity.contributions),
-    ownerWithdrawals: Number(equity.withdrawals),
-    evidence: await trustBreakdown(businessId, from, to),
+    ownerContributions: equity.contributions,
+    ownerWithdrawals: equity.withdrawals,
+    evidence: trustBreakdownFromRow(rows.evidence?.[0]),
     entryCount: Number(flows.entries),
     ledgerBalanced: Number(ledger.debit) === Number(ledger.credit) && Number(ledger.debit) > 0,
     totalDebit: Number(ledger.debit),
     totalCredit: Number(ledger.credit),
   };
 }
+
+/**
+ * One financial read model, built from journal lines and transaction facts.
+ *
+ * The five reads go to the database together: one round trip, one snapshot,
+ * the same five statements as before.
+ */
+export async function getFinancialSummary(
+  businessId: string,
+  from: string,
+  to: string,
+): Promise<FinancialSummary> {
+  const rows = await readQueries(financialSummaryQueries(businessId, from, to));
+  return financialSummaryFromRows(rows, from, to);
+}
+

@@ -6,9 +6,10 @@ import { LOCALES, LOCALE_META } from "@/lib/i18n/config";
 import { setSignupLocaleAction } from "@/lib/actions/phone-auth";
 import { getLocale } from "@/lib/workspace";
 import { verificationMethods } from "@/lib/auth/verification/service";
+import { AuthMethodBar } from "@/components/auth-method-bar";
 import { PhoneForm } from "@/components/phone-form";
 import { TruecallerButton } from "@/components/truecaller-button";
-import { BrandMark } from "@/components/brand-mark";
+import { HomeLogo } from "@/components/home-logo";
 import { PRODUCT_NAME } from "@/lib/brand";
 
 export const dynamic = "force-dynamic";
@@ -33,10 +34,13 @@ export default async function LoginPage({
     <main className="grid min-h-dvh place-items-center bg-paper px-4 py-8">
       <div className="w-full max-w-[400px]">
         <div className="mb-6 flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5">
-            <BrandMark className="size-9" />
+          <HomeLogo
+            label={t("nav.goHome")}
+            className="inline-flex items-center gap-2.5"
+            markClassName="size-9"
+          >
             <p className="font-display text-[19px] leading-tight text-ink">{PRODUCT_NAME}</p>
-          </div>
+          </HomeLogo>
 
           <form action={setSignupLocaleAction} className="flex items-center gap-1">
             <input type="hidden" name="back" value="/login" />
@@ -62,7 +66,9 @@ export default async function LoginPage({
         </div>
 
         <div className="panel px-5 py-6 sm:px-6">
-          <h1 className="font-display text-[24px] leading-tight text-ink">{t("auth.phoneTitle")}</h1>
+          <AuthMethodBar locale={locale} active="phone" next={next} />
+
+          <h1 className="mt-5 font-display text-[24px] leading-tight text-ink">{t("auth.phoneTitle")}</h1>
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-soft">{t("auth.phoneSubtitle")}</p>
 
           {recovered && (
@@ -77,9 +83,9 @@ export default async function LoginPage({
             available={methods.truecaller.available}
           />
 
-          {!methods.otp.ready && !methods.truecaller.available && (
+          {!methods.otp.ready && (
             <p className="mt-4 rounded-field border border-line bg-paper px-3 py-2 text-[12px] leading-relaxed text-ink-soft">
-              {t("auth.methodUnavailable")}
+              {t("auth.smsUnavailable")}
             </p>
           )}
 

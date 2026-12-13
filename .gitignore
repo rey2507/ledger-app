@@ -28,5 +28,7 @@ backups/
 .DS_Store
 npm-debug.log*
 /freebuff-sites-build/
+/test-results/
+/playwright-report/
 /.open-next/
 /.wrangler/

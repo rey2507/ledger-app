@@ -2,7 +2,6 @@ import Link from "next/link";
 import { AccountDialog } from "@/components/account-dialog";
 import { Icon } from "@/components/icons";
 import { EmptyState, PageHeader, Panel, StatStrip } from "@/components/ui";
-import { ACCOUNT_KIND_LABELS } from "@/lib/domain";
 import { addDays } from "@/lib/format";
 import { businessDate } from "@/lib/timezone";
 import { getTranslator } from "@/lib/i18n";
@@ -55,73 +54,52 @@ export default async function AccountsPage() {
             action={<AccountDialog locale={locale} />}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="rule-table min-w-[520px]">
-              <thead>
-                <tr>
-                  <th scope="col">{t("account.name")}</th>
-                  <th scope="col" className="hidden w-[120px] sm:table-cell">
-                    {t("account.kind")}
-                  </th>
-                  <th scope="col" className="hidden w-[150px] text-end md:table-cell">
-                    {t("account.in")}
-                  </th>
-                  <th scope="col" className="hidden w-[150px] text-end md:table-cell">
-                    {t("account.out")}
-                  </th>
-                  <th scope="col" className="w-[170px] text-end">
-                    {t("account.balance")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts.map((account) => (
-                  <tr key={account.id} className="relative">
-                    <td>
-                      <Link
-                        href={`/accounts/${account.id}`}
-                        className="flex items-center gap-2.5 text-[13.5px] font-medium text-ink after:absolute after:inset-0 after:content-['']"
-                      >
-                        <span className="grid size-7 place-items-center rounded-field border border-line bg-paper text-ink-soft">
-                          <Icon
-                            name={account.kind === "bank" ? "bank" : "accounts"}
-                            className="size-3.5"
-                          />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block truncate">{account.name}</span>
-                          <span className="mt-0.5 block text-[10.5px] font-normal text-ink-faint">
-                            {account.institution}
-                            {account.institution && account.masked_number ? " " : ""}
-                            {account.masked_number ? `••${account.masked_number}` : ""}
-                          </span>
-                        </span>
-                      </Link>
-                    </td>
-                    <td className="hidden sm:table-cell">
-                      <span className="rounded-full border border-line bg-paper px-2 py-[2px] text-[11px] text-ink-soft">
-                        {t(`accountKind.${account.kind}`)}
+          <ul className="divide-y divide-line">
+            {accounts.map((account) => (
+              <li key={account.id}>
+                <Link
+                  href={`/accounts/${account.id}`}
+                  className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-paper/50 active:bg-paper/70 sm:px-5"
+                >
+                  <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-field border border-line bg-paper text-ink-soft">
+                    <Icon
+                      name={account.kind === "bank" ? "bank" : "accounts"}
+                      className="size-4"
+                    />
+                  </span>
+
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13.5px] font-medium leading-snug text-ink">
+                      {account.name}
+                    </p>
+                    <p className="mt-0.5 truncate text-[10.5px] text-ink-faint">
+                      {t(`accountKind.${account.kind}`)}
+                      {account.institution ? ` · ${account.institution}` : ""}
+                      {account.masked_number ? ` ·••${account.masked_number}` : ""}
+                    </p>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[10.5px]">
+                      <span className="nums text-positive">
+                        +{formatMoney(account.inflow_minor, locale)}
                       </span>
-                    </td>
-                    <td className="hidden text-end nums text-[12.5px] text-positive md:table-cell">
-                      +{formatMoney(account.inflow_minor, locale)}
-                    </td>
-                    <td className="hidden text-end nums text-[12.5px] text-negative md:table-cell">
-                      −{formatMoney(account.outflow_minor, locale)}
-                    </td>
-                    <td className="text-end">
-                      <span className="nums text-[13.5px] font-medium text-ink">
-                        {formatMoney(account.balance_minor, locale)}
+                      <span className="nums text-negative">
+                        −{formatMoney(account.outflow_minor, locale)}
                       </span>
-                      <span className="mt-0.5 block text-[10.5px] text-ink-faint">
-                        {t("account.openingShort")} {formatMoney(account.opening_balance_minor, locale)}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </p>
+                  </div>
+
+                  <div className="shrink-0 text-end">
+                    <p className="nums whitespace-nowrap text-[13.5px] font-medium text-ink">
+                      {formatMoney(account.balance_minor, locale)}
+                    </p>
+                    <p className="mt-0.5 whitespace-nowrap text-[10.5px] text-ink-faint">
+                      {t("account.openingShort")}{" "}
+                      {formatMoney(account.opening_balance_minor, locale)}
+                    </p>
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
         )}
       </Panel>
 

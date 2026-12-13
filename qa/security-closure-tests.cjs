@@ -31,7 +31,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const SOURCE_DB = path.join(ROOT, "data", "ledger.db");
 const TZ = "Asia/Kolkata";
 const PASSWORD = "CorrectHorseBattery1";
-const ROTATED = "RotatedPassword456";
+const ROTATED = "RotatedPassword456!";
 
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "khata-closure-"));
 const testDbPath = path.join(workDir, "ledger.db");
@@ -765,8 +765,16 @@ async function revocationTests() {
 
   await deleteSessionById(victim.sessionId);
   const page = await victim.request("/");
+  const workspace = await victim.request("/settings");
   const api = await victim.request("/api/assistant/summary");
-  check("a revoked session is redirected to sign-in", redirectsTo(page, "/login"), `${page.status}`);
+  check(
+    "a revoked session sees the public page, not the workspace",
+    page.status === 200 &&
+      page.body.includes("Your books, in order.") &&
+      !page.body.includes("Kaveri"),
+    `${page.status}`,
+  );
+  check("a revoked session is redirected from a workspace page", redirectsTo(workspace, "/login"), `${workspace.status}`);
   check("a revoked session is refused by the API", api.status === 401, `${api.status}`);
   check("the revoked token no longer resolves", await findSession(victim.token) === null);
 }
@@ -817,7 +825,15 @@ async function fixationTests() {
 
   const stale = makeClient();
   stale.jar.set("khata_session", planted.token);
-  check("the planted token cannot be reused", redirectsTo(await stale.request("/"), "/login"));
+  const staleHome = await stale.request("/");
+  check(
+    "the planted token cannot show the workspace on the home page",
+    staleHome.status === 200 &&
+      staleHome.body.includes("Your books, in order.") &&
+      !staleHome.body.includes("Kaveri"),
+    `${staleHome.status}`,
+  );
+  check("the planted token cannot open a workspace page", redirectsTo(await stale.request("/settings"), "/login"));
 }
 
 async function concurrentSessionTests() {
@@ -922,7 +938,13 @@ async function passwordRotationTests() {
 async function expiryTests() {
   const client = await clientWithSession("usr-viewer", "biz-kaveri");
   await run(`UPDATE sessions SET expires_at = '2020-01-01T00:00:00.000Z' WHERE id = ?`, [client.sessionId]);
-  check("an expired session cannot open the workspace", redirectsTo(await client.request("/"), "/login"));
+  const home = await client.request("/");
+  check(
+    "an expired session lands on the public page, not the workspace",
+    home.status === 200 && home.body.includes("Your books, in order.") && !home.body.includes("Kaveri"),
+    `${home.status}`,
+  );
+  check("an expired session cannot open a workspace page", redirectsTo(await client.request("/settings"), "/login"));
   check("an expired session cannot read the API", (await client.request("/api/assistant/summary")).status === 401);
   check("the expired session row is removed on use", await findSession(client.token) === null);
 }

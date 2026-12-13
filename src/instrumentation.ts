@@ -1,11 +1,28 @@
+import * as Sentry from "@sentry/nextjs";
+
 /**
- * Boot-time security checks.
+ * Boot-time setup.
  *
- * Next.js calls `register()` once per server process. This is the only place a
- * misconfiguration can stop a deployment before it serves a request, so the
- * production origin policy is enforced here rather than at request time.
+ * Next.js calls `register()` once per server process. It loads the Sentry
+ * initialiser for the current runtime, then runs the security checks: this is
+ * the only place a misconfiguration can stop a deployment before it serves a
+ * request, so the production origin policy is enforced here rather than at
+ * request time.
+ *
+ * `onRequestError` reports errors thrown by Server Components, route handlers
+ * and middleware to Sentry.
  */
+export const onRequestError = Sentry.captureRequestError;
+
 export async function register(): Promise<void> {
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    await import("./sentry.server.config");
+  }
+
+  if (process.env.NEXT_RUNTIME === "edge") {
+    await import("./sentry.edge.config");
+  }
+
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
   const { assertProductionOriginPolicy, wildcardViolations } = await import("./lib/security/origins");

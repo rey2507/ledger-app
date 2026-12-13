@@ -33,16 +33,28 @@
  * Truecaller's own profile API with a token it issued. A forged POST can at
  * worst mark a request failed.
  */
+import "server-only";
+
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { one, run } from "../../db";
+import { one, queueRun, run, transaction } from "../../db";
 import { safeNextPath } from "../safe-path";
+import { normalizeIndianMobile } from "../phone";
 import { PRODUCT_NAME } from "../../brand";
 import { consume } from "../throttle";
 import {
+  candidateMatches,
+  maskedChoices,
+  parseCandidates,
+  sealCandidates,
+} from "./truecaller-choices";
+import {
   classifyTruecallerFailure,
+  distinctIndianNumbers,
   isValidTruecallerNonce,
   truecallerEndpoint,
   verifiedPhoneFromProfile,
+  type ProfilePhoneCounts,
+  type ProfilePhoneShape,
   type TruecallerFailureClass,
   type TruecallerFailureCode,
   type TruecallerProfileBody,
@@ -62,6 +74,8 @@ const REQUEST_TTL_MS = 10 * 60 * 1000;
 const SHEET_TTL_MS = 60_000;
 const START_PER_IP_PER_HOUR = 30;
 const MAX_TOKEN_LENGTH = 4096;
+/** Three wrong answers end the choice; the person can simply start again. */
+const CHOICE_ATTEMPTS = 3;
 
 export const TRUECALLER_BINDING_COOKIE = "khata_tc";
 
@@ -185,12 +199,22 @@ export async function beginTruecallerRequest(input: {
   await run(`DELETE FROM truecaller_requests WHERE expires_at < ?`, [
     new Date(now - 24 * 60 * 60 * 1000).toISOString(),
   ]);
-  await run(
-    `INSERT INTO truecaller_requests
-       (nonce, browser_hash, next_path, status, created_at, expires_at, request_ip)
-     VALUES (?, ?, ?, 'pending', ?, ?, ?)`,
-    [nonce, sha256(binding), safeNextPath(input.nextPath), createdAt, expiresAt, ip],
-  );
+  // The request and its correlation reference are written together: the ref is
+  // what support quotes, so it must exist from the moment the row does. Earlier
+  // diagnostics had to hash every stored nonce to find it.
+  const ref = truecallerRequestRef(nonce);
+  await transaction(() => {
+    queueRun(
+      `INSERT INTO truecaller_requests
+         (nonce, browser_hash, next_path, status, created_at, expires_at, request_ip)
+       VALUES (?, ?, ?, 'pending', ?, ?, ?)`,
+      [nonce, sha256(binding), safeNextPath(input.nextPath), createdAt, expiresAt, ip],
+    );
+    queueRun(
+      `INSERT INTO truecaller_request_state (nonce, request_ref, created_at) VALUES (?, ?, ?)`,
+      [nonce, ref, createdAt],
+    );
+  });
 
   return {
     ok: true,
@@ -198,15 +222,21 @@ export async function beginTruecallerRequest(input: {
     binding,
     deepLink: buildDeepLink(nonce, input.lang, status.partnerName),
     expiresAt,
-    ref: truecallerRequestRef(nonce),
+    ref,
   };
 }
 
 interface ExchangeOutcome {
   ok: boolean;
   phoneE164?: string;
+  /** Present only when the profile carried several distinct Indian mobiles. */
+  candidates?: string[];
   reason?: TruecallerFailureCode;
   httpStatus?: number;
+  /** Aggregate shape of the profile; never its contents. */
+  counts?: ProfilePhoneCounts;
+  /** The JSON types and field names of the list, for the next diagnosis. */
+  shape?: ProfilePhoneShape;
 }
 
 async function fetchTruecallerProfile(
@@ -240,14 +270,29 @@ async function fetchTruecallerProfile(
   const body = (await response.json().catch(() => null)) as TruecallerProfileBody | null;
   if (!body) return { ok: false, reason: "profile.malformed" };
 
-  const phoneE164 = verifiedPhoneFromProfile(body);
-  if (!phoneE164) return { ok: false, reason: "profile.no_usable_phone" };
-  return { ok: true, phoneE164 };
+  const parsed = verifiedPhoneFromProfile(body);
+  if (parsed.ok) {
+    return { ok: true, phoneE164: parsed.phoneE164, counts: parsed.counts, shape: parsed.shape };
+  }
+  if (parsed.reason === "profile.phones_ambiguous") {
+    return {
+      ok: false,
+      reason: parsed.reason,
+      candidates: distinctIndianNumbers(body),
+      counts: parsed.counts,
+      shape: parsed.shape,
+    };
+  }
+  return { ok: false, reason: parsed.reason, counts: parsed.counts, shape: parsed.shape };
 }
 
 function logFailure(
   code: TruecallerFailureCode,
-  context: { nonce?: string; httpStatus?: number } = {},
+  context: {
+    nonce?: string;
+    httpStatus?: number;
+    counts?: ProfilePhoneCounts;
+  } = {},
 ): void {
   console.warn(
     JSON.stringify({
@@ -256,6 +301,9 @@ function logFailure(
       failure: classifyTruecallerFailure(code),
       ref: context.nonce ? truecallerRequestRef(context.nonce) : undefined,
       httpStatus: context.httpStatus,
+      // Three integers: how many entries, how many were strings, how many were
+      // usable Indian mobiles. No number, no profile field, no token.
+      counts: context.counts,
     }),
   );
 }
@@ -276,6 +324,73 @@ async function loadRequest(nonce: string): Promise<RequestRow | null> {
   return one<RequestRow>(
     `SELECT nonce, browser_hash, next_path, status, phone_e164, failure_reason, expires_at, flow_invoked_at
      FROM truecaller_requests WHERE nonce = ?`,
+    [nonce],
+  );
+}
+
+interface RequestStateRow {
+  request_ref: string;
+  candidate_salt: string | null;
+  candidate_hashes: string | null;
+}
+
+async function loadState(nonce: string): Promise<RequestStateRow | null> {
+  return one<RequestStateRow>(
+    `SELECT request_ref, candidate_salt, candidate_hashes
+     FROM truecaller_request_state WHERE nonce = ?`,
+    [nonce],
+  );
+}
+
+/**
+ * Keeps the shape of a refused profile beside its request.
+ *
+ * `failure_reason` names the stage but cannot describe a payload, and worker logs
+ * are not always reachable; a support reference should be enough on its own.
+ * Three integers and two short name lists, written once, keyed by the nonce the
+ * request already has. Nothing here can identify a person.
+ *
+ * A failure to record diagnostics must never change the outcome of a
+ * verification, so this swallows and reports its own error.
+ */
+async function recordProfileShape(
+  nonce: string,
+  counts?: ProfilePhoneCounts,
+  shape?: ProfilePhoneShape,
+): Promise<void> {
+  if (!counts || !shape) return;
+  try {
+    await run(
+      `INSERT INTO truecaller_diagnostics (nonce, detail_json, created_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT (nonce) DO UPDATE SET detail_json = excluded.detail_json, created_at = excluded.created_at`,
+      [
+        nonce,
+        JSON.stringify({
+          entries: counts.entries,
+          strings: counts.strings,
+          indian: counts.indian,
+          types: shape.types,
+          keys: shape.keys,
+        }),
+        new Date().toISOString(),
+      ],
+    );
+  } catch {
+    console.warn(
+      JSON.stringify({ evt: "truecaller.diagnostics_failed", ref: truecallerRequestRef(nonce) }),
+    );
+  }
+}
+
+/** Expiry always takes the candidate digests with it. */
+async function expireRequest(nonce: string): Promise<void> {
+  await run(
+    `UPDATE truecaller_requests SET status = 'expired' WHERE nonce = ? AND status IN ('pending','exchanging')`,
+    [nonce],
+  );
+  await run(
+    `UPDATE truecaller_request_state SET candidate_salt = NULL, candidate_hashes = NULL WHERE nonce = ?`,
     [nonce],
   );
 }
@@ -312,7 +427,7 @@ export async function recordTruecallerCallback(payload: unknown): Promise<Callba
   }
   if (request.expires_at <= new Date().toISOString()) {
     logFailure("callback.expired", { nonce });
-    await run(`UPDATE truecaller_requests SET status = 'expired' WHERE nonce = ? AND status IN ('pending','exchanging')`, [nonce]);
+    await expireRequest(nonce);
     return { accepted: false, reason: "expired" };
   }
 
@@ -401,8 +516,36 @@ export async function recordTruecallerCallback(payload: unknown): Promise<Callba
     return { accepted: true, state: "verified" };
   }
 
-  const code = outcome.reason ?? "profile.no_usable_phone";
-  logFailure(code, { nonce, httpStatus: outcome.httpStatus });
+  if (
+    outcome.reason === "profile.phones_ambiguous" &&
+    outcome.candidates &&
+    outcome.candidates.length > 1
+  ) {
+    // Several numbers is the person's decision, not ours. The access token is
+    // spent and nothing can sign in from here: the request stays 'exchanging'
+    // until the browser that started it confirms which number is theirs. Only
+    // digests and masks are kept (see truecaller-choices.ts).
+    const sealed = sealCandidates(outcome.candidates);
+    await run(
+      `UPDATE truecaller_request_state SET candidate_salt = ?, candidate_hashes = ? WHERE nonce = ?`,
+      [sealed.salt, JSON.stringify(sealed.candidates), nonce],
+    );
+    console.info(
+      JSON.stringify({
+        evt: "truecaller.choice_required",
+        ref: truecallerRequestRef(nonce),
+        counts: outcome.counts,
+      }),
+    );
+    return { accepted: true, state: "pending" };
+  }
+
+  const code = outcome.reason ?? "profile.malformed";
+  logFailure(code, { nonce, httpStatus: outcome.httpStatus, counts: outcome.counts });
+  // The code says a profile was refused; this says what its list looked like, so
+  // the next shape change is diagnosed from the reference alone instead of
+  // another round of guessing. Types and field names only — never a value.
+  await recordProfileShape(nonce, outcome.counts, outcome.shape);
   await run(
     `UPDATE truecaller_requests SET status = 'failed', failure_reason = ?, completed_at = ?
      WHERE nonce = ? AND status = 'exchanging'`,
@@ -412,7 +555,16 @@ export async function recordTruecallerCallback(payload: unknown): Promise<Callba
 }
 
 export interface TruecallerSnapshot {
-  status: "pending" | "verified" | "rejected" | "failed" | "expired" | "exchanging" | "claimed";
+  status:
+    | "pending"
+    | "verified"
+    | "rejected"
+    | "failed"
+    | "expired"
+    | "exchanging"
+    | "claimed"
+    /** A profile carried several numbers; the browser must ask which one. */
+    | "choosing";
   nextPath: string;
   /** True once Truecaller announced the consent sheet opened on the device. */
   flowInvoked: boolean;
@@ -420,6 +572,11 @@ export interface TruecallerSnapshot {
   failure: TruecallerFailureClass | null;
   /** Correlation reference for support and logs. */
   ref: string;
+  /**
+   * Only while `choosing`: an index and a mask (`+91 ••••• 43210`) per verified
+   * number. The numbers themselves stay on the server, as digests.
+   */
+  choices?: { index: number; mask: string }[];
 }
 
 function failureClassFor(
@@ -447,11 +604,24 @@ export async function readTruecallerRequest(
     request.expires_at <= new Date().toISOString() &&
     (request.status === "pending" || request.status === "exchanging")
   ) {
-    await run(
-      `UPDATE truecaller_requests SET status = 'expired' WHERE nonce = ? AND status IN ('pending','exchanging')`,
-      [nonce],
-    );
+    await expireRequest(nonce);
     return { status: "expired", nextPath: request.next_path, flowInvoked: Boolean(request.flow_invoked_at), failure: "expired", ref };
+  }
+
+  // An exchange that stalled on ambiguity is a question, not a wait.
+  if (request.status === "exchanging") {
+    const state = await loadState(nonce);
+    const candidates = parseCandidates(state?.candidate_hashes);
+    if (candidates.length > 1) {
+      return {
+        status: "choosing",
+        nextPath: request.next_path,
+        flowInvoked: Boolean(request.flow_invoked_at),
+        failure: null,
+        ref,
+        choices: maskedChoices(candidates),
+      };
+    }
   }
 
   return {
@@ -461,6 +631,81 @@ export async function readTruecallerRequest(
     failure: failureClassFor(request.status, request.failure_reason),
     ref,
   };
+}
+
+export type ChooseOutcome =
+  | { ok: true }
+  | {
+      ok: false;
+      reason: "invalid" | "expired" | "not_choosing" | "mismatch" | "throttled";
+      retryAfterSeconds?: number;
+    };
+
+/**
+ * Promotes an ambiguous request to 'verified' with the number the person says is
+ * theirs.
+ *
+ * This never issues a session. It only records which verified number belongs to
+ * this request; the browser's next poll goes through the same single-use claim
+ * as an ordinary verification, so the choice cannot be replayed and another
+ * browser cannot make it.
+ *
+ * The typed number must normalize under the unchanged Indian-mobile rule and
+ * match the digest of the option that was picked. Attempts are capped per
+ * request, so the digest cannot be probed for the digits the mask hides.
+ */
+export async function chooseTruecallerCandidate(input: {
+  nonce: string;
+  binding: string;
+  index: number;
+  phone: string;
+}): Promise<ChooseOutcome> {
+  const request = await loadRequest(input.nonce);
+  if (!request || !bindingMatches(input.binding, request.browser_hash)) {
+    return { ok: false, reason: "invalid" };
+  }
+  if (request.expires_at <= new Date().toISOString()) {
+    await expireRequest(input.nonce);
+    return { ok: false, reason: "expired" };
+  }
+
+  const state = await loadState(input.nonce);
+  const candidates = parseCandidates(state?.candidate_hashes);
+  const salt = state?.candidate_salt ?? "";
+  if (request.status !== "exchanging" || !salt || candidates.length < 2) {
+    return { ok: false, reason: "not_choosing" };
+  }
+
+  const gate = await consume(`truecaller:choose:${input.nonce}`, CHOICE_ATTEMPTS, 600);
+  if (!gate.allowed) {
+    return { ok: false, reason: "throttled", retryAfterSeconds: gate.retryAfterSeconds };
+  }
+
+  const chosen = Number.isInteger(input.index) ? candidates[input.index] : undefined;
+  const phoneE164 = normalizeIndianMobile(input.phone);
+  if (!phoneE164 || !chosen || !candidateMatches(salt, chosen, phoneE164)) {
+    console.warn(
+      JSON.stringify({ evt: "truecaller.choice_mismatch", ref: truecallerRequestRef(input.nonce) }),
+    );
+    return { ok: false, reason: "mismatch" };
+  }
+
+  const promoted = await run(
+    `UPDATE truecaller_requests SET status = 'verified', phone_e164 = ?, completed_at = ?
+     WHERE nonce = ? AND status = 'exchanging'`,
+    [phoneE164, new Date().toISOString(), input.nonce],
+  );
+  if (promoted.changes !== 1) return { ok: false, reason: "not_choosing" };
+
+  // The choice is made; the digests have no further use.
+  await run(
+    `UPDATE truecaller_request_state SET candidate_salt = NULL, candidate_hashes = NULL WHERE nonce = ?`,
+    [input.nonce],
+  );
+  console.info(
+    JSON.stringify({ evt: "truecaller.choice_confirmed", ref: truecallerRequestRef(input.nonce) }),
+  );
+  return { ok: true };
 }
 
 export type ClaimResult =
@@ -480,10 +725,7 @@ export async function claimTruecallerRequest(
     return { ok: false, reason: "invalid" };
   }
   if (request.expires_at <= new Date().toISOString()) {
-    await run(
-      `UPDATE truecaller_requests SET status = 'expired' WHERE nonce = ? AND status IN ('pending','exchanging')`,
-      [nonce],
-    );
+    await expireRequest(nonce);
     return { ok: false, reason: "expired" };
   }
   if (request.status !== "verified" || !request.phone_e164) {

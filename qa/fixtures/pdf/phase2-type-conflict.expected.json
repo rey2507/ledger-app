@@ -1,0 +1,13 @@
+{
+  "bank": "Synthetic Bank G",
+  "account": "XX1357",
+  "file": "phase2-type-conflict.pdf",
+  "verified": true,
+  "openingBalance": null,
+  "closingBalance": null,
+  "rows": [
+    { "date": "15/04/2026", "direction": null, "amount": "500.00", "balance": "9,500.00", "narration": "REFUND" },
+    { "date": "16/04/2026", "direction": "debit", "amount": "700.00", "balance": "8,800.00", "narration": "PAYMENT" },
+    { "date": "17/04/2026", "direction": "debit", "amount": "200.00", "balance": "8,600.00", "narration": "PAYMENT" }
+  ]
+}

@@ -11,12 +11,13 @@ import { getLocale } from "@/lib/workspace";
 import { upiErrorText } from "@/lib/upi/errors";
 import {
   createPaymentRequestAction,
-  createUpiProfileAction,
   addPartyUpiAction,
   setDefaultUpiProfileAction,
+  setTrackOnlyDefaultAction,
 } from "@/lib/actions/upi";
 import {
   expirePaymentRequests,
+  getUpiTrackingSettings,
   listPartyUpiIds,
   listPaymentRequests,
   listUpiProfiles,
@@ -24,7 +25,10 @@ import {
   upiSummary,
 } from "@/lib/upi/service";
 import { effectiveRequestStatus, requestEvidence } from "@/lib/upi/types";
+import { isProfileTracked, trackedProfiles } from "@/lib/upi/tracking";
 import { accountOptions, partyOptions } from "@/lib/queries/form-options";
+import { DynamicForm } from "@/components/forms/dynamic-form";
+import type { DynamicFormSchema } from "@/lib/forms/schema";
 
 export default async function UpiPage({
   searchParams,
@@ -42,21 +46,117 @@ export default async function UpiPage({
   // its date stops being payable even if nobody opened the app that day.
   await expirePaymentRequests(business.id);
 
-  const [profiles, summary, requests, accounts, customers, handles, bills] = await Promise.all([
-    listUpiProfiles(business.id),
-    upiSummary(business.id),
-    listPaymentRequests(business.id, { limit: 25 }),
-    accountOptions(business.id),
-    partyOptions(business.id, "customer"),
-    listPartyUpiIds(business.id, 8),
-    openBills(business.id, "customer", today),
-  ]);
+  const [profiles, summary, requests, accounts, customers, handles, bills, tracking] =
+    await Promise.all([
+      listUpiProfiles(business.id),
+      upiSummary(business.id),
+      listPaymentRequests(business.id, { limit: 25 }),
+      accountOptions(business.id),
+      partyOptions(business.id, "customer"),
+      listPartyUpiIds(business.id, 8),
+      openBills(business.id, "customer", today),
+      getUpiTrackingSettings(business.id),
+    ]);
 
   const canManage = can(role, "business:write");
   const canWrite = can(role, "transaction:write");
+  const defaultOnly = Number(tracking.default_only) === 1;
+  const trackable = trackedProfiles(profiles, defaultOnly);
+  const defaultProfile = profiles.find((profile) => Number(profile.is_default) === 1) ?? null;
+  const recentDescriptions = [
+    ...new Set(requests.map((request) => request.description).filter(Boolean)),
+  ].slice(0, 4);
   const errorCode = typeof params.error === "string" ? params.error : null;
   const saved = typeof params.saved === "string" ? params.saved : null;
   const now = new Date();
+
+  // A customer's page hands over who the request is for and how much is owed,
+  // so asking for payment starts with those answers already filled in.
+  const requestInitial = {
+    ...(typeof params.party === "string" ? { partyId: params.party } : {}),
+    ...(typeof params.amount === "string" ? { amount: params.amount } : {}),
+    ...(typeof params.description === "string" ? { description: params.description } : {}),
+  };
+
+  const requestSchema: DynamicFormSchema = {
+    submitLabel: t("upi.request.create"),
+    confirm: {
+      title: t("upi.request.confirmTitle"),
+      body: t("upi.request.confirmBody"),
+    },
+    fields: [
+      {
+        name: "upiProfileId",
+        label: t("upi.request.profile"),
+        kind: "select",
+        required: true,
+        defaultValue: defaultProfile?.id ?? trackable[0]?.id ?? "",
+        options: trackable.map((profile) => ({
+          value: profile.id,
+          label: `${profile.upi_id} — ${profile.label}`,
+        })),
+      },
+      {
+        name: "invoiceId",
+        label: t("upi.request.invoice"),
+        kind: "select",
+        placeholder: t("upi.request.noInvoice"),
+        help: t("upi.request.invoiceHint"),
+        options: bills.map((bill) => ({
+          value: bill.id,
+          label: `${bill.ref} — ${bill.party_name} — ${formatMoney(bill.remaining_minor, locale, { decimals: false })}`,
+          // Choosing a bill fills the fields it already answers.
+          meta: {
+            amount: (Number(bill.remaining_minor) / 100).toFixed(2),
+            partyId: bill.party_id,
+            description: bill.ref,
+          },
+        })),
+        autoFill: { amount: "amount", partyId: "partyId", description: "description" },
+      },
+      {
+        name: "partyId",
+        label: t("upi.request.customer"),
+        kind: "select",
+        placeholder: t("upi.request.noCustomer"),
+        options: customers.map((customer) => ({ value: customer.id, label: customer.name })),
+      },
+      {
+        name: "amount",
+        label: t("upi.request.amount"),
+        kind: "money",
+        required: true,
+        inputMode: "decimal",
+        placeholder: "2,500.00",
+      },
+      {
+        name: "description",
+        label: t("upi.request.description"),
+        kind: "text",
+        required: true,
+        maxLength: 120,
+        placeholder: t("upi.request.descriptionPlaceholder"),
+        suggestions: recentDescriptions,
+      },
+      {
+        name: "days",
+        label: t("upi.request.days"),
+        kind: "integer",
+        min: 1,
+        max: 90,
+        defaultValue: "7",
+        inputMode: "numeric",
+        help: t("upi.request.daysHint"),
+      },
+      {
+        name: "note",
+        label: t("upi.request.note"),
+        kind: "textarea",
+        maxLength: 500,
+        placeholder: t("upi.request.notePlaceholder"),
+      },
+    ],
+  };
 
   return (
     <div className="space-y-5">
@@ -112,119 +212,33 @@ export default async function UpiPage({
         ]}
       />
 
-      <div className="grid gap-5 lg:grid-cols-12">
-        <div className="min-w-0 space-y-5 lg:col-span-7">
+      <div className="grid gap-5">
+        <div className="min-w-0 space-y-5">
           <Panel title={t("upi.request.title")} hint={t("upi.request.hint")}>
             {profiles.length === 0 ? (
-              <EmptyState
-                icon="moneyIn"
-                title={t("upi.request.noProfile")}
-                body={t("upi.request.noProfileHint")}
-              />
-            ) : canWrite ? (
-              <form action={createPaymentRequestAction} className="grid gap-3 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <label htmlFor="request-profile" className="label">
-                    {t("upi.request.profile")}
-                  </label>
-                  <select id="request-profile" name="upiProfileId" className="field" required>
-                    {profiles.map((profile) => (
-                      <option key={profile.id} value={profile.id}>
-                        {profile.label} — {profile.upi_id}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="request-amount" className="label">
-                    {t("upi.request.amount")}
-                  </label>
-                  <input
-                    id="request-amount"
-                    name="amount"
-                    inputMode="decimal"
-                    className="field nums"
-                    placeholder="2,500.00"
-                    required
-                  />
-                </div>
-                <div>
-                  <label htmlFor="request-days" className="label">
-                    {t("upi.request.days")}
-                  </label>
-                  <input
-                    id="request-days"
-                    name="days"
-                    type="number"
-                    min={1}
-                    max={90}
-                    defaultValue={7}
-                    className="field nums"
-                  />
-                  <p className="hint">{t("upi.request.daysHint")}</p>
-                </div>
-                <div className="sm:col-span-2">
-                  <label htmlFor="request-description" className="label">
-                    {t("upi.request.description")}
-                  </label>
-                  <input
-                    id="request-description"
-                    name="description"
-                    maxLength={120}
-                    className="field"
-                    placeholder={t("upi.request.descriptionPlaceholder")}
-                    required
-                  />
-                </div>
-                <div>
-                  <label htmlFor="request-party" className="label">
-                    {t("upi.request.customer")}
-                  </label>
-                  <select id="request-party" name="partyId" className="field">
-                    <option value="">{t("upi.request.noCustomer")}</option>
-                    {customers.map((customer) => (
-                      <option key={customer.id} value={customer.id}>
-                        {customer.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="request-invoice" className="label">
-                    {t("upi.request.invoice")}
-                  </label>
-                  <select id="request-invoice" name="invoiceId" className="field">
-                    <option value="">{t("upi.request.noInvoice")}</option>
-                    {bills.map((bill) => (
-                      <option key={bill.id} value={bill.id}>
-                        {bill.ref} — {bill.party_name} —{" "}
-                        {formatMoney(bill.remaining_minor, locale, { decimals: false })}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="hint">{t("upi.request.invoiceHint")}</p>
-                </div>
-                <div className="sm:col-span-2">
-                  <label htmlFor="request-note" className="label">
-                    {t("upi.request.note")}
-                  </label>
-                  <input
-                    id="request-note"
-                    name="note"
-                    maxLength={500}
-                    className="field"
-                    placeholder={t("upi.request.notePlaceholder")}
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <button type="submit" className="btn-primary h-9">
-                    <Icon name="plus" className="size-4" />
-                    {t("upi.request.create")}
-                  </button>
-                </div>
-              </form>
-            ) : (
+              <div className="space-y-3">
+                <EmptyState
+                  icon="moneyIn"
+                  title={t("upi.request.noProfile")}
+                  body={t("upi.request.noProfileHint")}
+                />
+                <Link href="/upi/setup" className="btn-primary h-10 w-full justify-center">
+                  {t("upi.profile.find")}
+                </Link>
+              </div>
+            ) : !canWrite ? (
               <p className="text-[12px] leading-relaxed text-ink-soft">{t("auth.readOnly")}</p>
+            ) : trackable.length === 0 ? (
+              <p className="text-[12px] leading-relaxed text-ink-soft">
+                {t("upi.request.noneTracked")}
+              </p>
+            ) : (
+              <DynamicForm
+                locale={locale}
+                action={createPaymentRequestAction}
+                schema={requestSchema}
+                initial={requestInitial}
+              />
             )}
           </Panel>
 
@@ -245,186 +259,159 @@ export default async function UpiPage({
                 body={t("upi.requests.noneHint")}
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="rule-table min-w-[640px]">
-                  <thead>
-                    <tr>
-                      <th scope="col">{t("upi.requests.reference")}</th>
-                      <th scope="col">{t("upi.requests.customer")}</th>
-                      <th scope="col" className="text-end">
-                        {t("upi.requests.amount")}
-                      </th>
-                      <th scope="col" className="text-end">
-                        {t("upi.requests.received")}
-                      </th>
-                      <th scope="col">{t("upi.requests.status")}</th>
-                      <th scope="col">{t("upi.requests.evidence")}</th>
-                      <th scope="col" className="w-[110px] text-end">
-                        {t("upi.requests.expiry")}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {requests.map((request) => {
-                      const status = effectiveRequestStatus(request, now);
-                      const evidence = requestEvidence(
-                        status,
-                        Number(request.settled_minor),
-                        Number(request.verified_minor),
-                      );
-                      return (
-                        <tr key={request.id} className="relative">
-                          <td>
-                            <Link
-                              href={`/upi/requests/${request.id}`}
-                              className="font-mono text-[12px] font-medium text-ink after:absolute after:inset-0 after:content-['']"
-                            >
-                              {request.ref}
-                            </Link>
-                          </td>
-                          <td className="text-[12.5px] text-ink-soft">
+              <ul className="divide-y divide-line">
+                {requests.map((request) => {
+                  const status = effectiveRequestStatus(request, now);
+                  const evidence = requestEvidence(
+                    status,
+                    Number(request.settled_minor),
+                    Number(request.verified_minor),
+                  );
+                  return (
+                    <li key={request.id}>
+                      <Link
+                        href={`/upi/requests/${request.id}`}
+                        className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-paper/50 active:bg-paper/70 sm:px-5"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-mono text-[12px] font-medium text-ink">
+                            {request.ref}
+                          </p>
+                          <p className="mt-0.5 truncate text-[11.5px] text-ink-soft">
                             {request.party_name ?? "—"}
-                          </td>
-                          <td className="text-end nums text-[12.5px]">
-                            {formatMoney(Number(request.amount_minor), locale)}
-                          </td>
-                          <td className="text-end nums text-[12.5px] text-ink-soft">
-                            {formatMoney(Number(request.settled_minor), locale)}
-                          </td>
-                          <td>
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <RequestStatusBadge status={status} locale={locale} />
-                          </td>
-                          <td>
                             <RequestEvidenceBadge evidence={evidence} locale={locale} />
-                          </td>
-                          <td className="text-end text-[11.5px] text-ink-faint">
+                          </div>
+                        </div>
+
+                        <div className="shrink-0 text-end">
+                          <p className="nums whitespace-nowrap text-[13.5px] font-medium text-ink">
+                            {formatMoney(Number(request.amount_minor), locale)}
+                          </p>
+                          <p className="mt-0.5 whitespace-nowrap text-[10.5px] text-ink-soft">
+                            {t("upi.requests.received")}{" "}
+                            {formatMoney(Number(request.settled_minor), locale)}
+                          </p>
+                          <p className="mt-0.5 whitespace-nowrap text-[10.5px] text-ink-faint">
                             {formatDate(request.expires_at, locale, "short", business.timezone)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </p>
+                        </div>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
           </Panel>
         </div>
 
-        <div className="min-w-0 space-y-5 lg:col-span-5">
-          <Panel title={t("upi.profile.title")} hint={t("upi.profile.hint")}>
-            {profiles.length > 0 && (
-              <ul className="mb-4 space-y-2.5">
-                {profiles.map((profile) => (
-                  <li
-                    key={profile.id}
-                    className="flex flex-wrap items-start justify-between gap-2 rounded-field border border-line bg-paper px-3 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-2 text-[12.5px] font-medium text-ink">
-                        <span className="truncate font-mono">{profile.upi_id}</span>
-                        {profile.is_default === 1 && (
-                          <span className="rounded-full border border-brand/20 bg-brand-soft px-2 py-[1px] text-[10px] text-brand">
-                            {t("upi.profile.default")}
-                          </span>
-                        )}
-                      </p>
-                      <p className="mt-0.5 truncate text-[11px] text-ink-faint">
-                        {profile.label} · {profile.payee_name}
-                      </p>
-                    </div>
-                    {canManage && profile.is_default !== 1 && (
-                      <form action={setDefaultUpiProfileAction}>
-                        <input type="hidden" name="id" value={profile.id} />
-                        <button type="submit" className="btn-ghost h-7 px-2 text-[11px]">
-                          {t("upi.profile.setDefault")}
-                        </button>
-                      </form>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {canManage ? (
-              <form action={createUpiProfileAction} className="space-y-3 border-t border-line pt-3">
-                <div>
-                  <label htmlFor="profile-upi" className="label">
-                    {t("upi.profile.upiId")}
-                  </label>
-                  <input
-                    id="profile-upi"
-                    name="upiId"
-                    className="field font-mono"
-                    placeholder="shop@okhdfcbank"
-                    autoComplete="off"
-                    required
-                  />
-                  <p className="hint">{t("upi.profile.upiIdHint")}</p>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="profile-payee" className="label">
-                      {t("upi.profile.payeeName")}
-                    </label>
-                    <input
-                      id="profile-payee"
-                      name="payeeName"
-                      className="field"
-                      defaultValue={business.name}
-                      maxLength={80}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="profile-label" className="label">
-                      {t("upi.profile.label")}
-                    </label>
-                    <input
-                      id="profile-label"
-                      name="label"
-                      className="field"
-                      placeholder={t("upi.profile.labelPlaceholder")}
-                      maxLength={60}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="profile-account" className="label">
-                    {t("upi.profile.account")}
-                  </label>
-                  <select id="profile-account" name="accountId" className="field">
-                    <option value="">{t("upi.profile.noAccount")}</option>
-                    {accounts.map((account) => (
-                      <option key={account.id} value={account.id}>
-                        {account.name}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="hint">{t("upi.profile.accountHint")}</p>
-                </div>
-                <div>
-                  <label htmlFor="profile-mc" className="label">
-                    {t("upi.profile.merchantCode")}
-                  </label>
-                  <input
-                    id="profile-mc"
-                    name="merchantCode"
-                    className="field nums"
-                    maxLength={8}
-                    placeholder="5411"
-                  />
-                  <p className="hint">{t("upi.profile.merchantCodeHint")}</p>
-                </div>
-                <label className="flex items-center gap-2 text-[12px] text-ink-soft">
-                  <input type="checkbox" name="makeDefault" className="size-4 accent-[var(--color-brand)]" />
-                  {t("upi.profile.makeDefault")}
-                </label>
-                <button type="submit" className="btn-primary h-9">
-                  {t("upi.profile.add")}
-                </button>
-              </form>
+        <div className="min-w-0 space-y-5">
+          <Panel
+            title={t("upi.profile.title")}
+            hint={t("upi.profile.hint")}
+            actions={
+              <Link href="/upi/setup" className="text-[12px] text-brand hover:underline">
+                {t("upi.profile.find")}
+              </Link>
+            }
+          >
+            {profiles.length === 0 ? (
+              <div className="space-y-3">
+                <EmptyState
+                  icon="moneyIn"
+                  title={t("upi.profile.none")}
+                  body={t("upi.profile.noneHint")}
+                />
+                <Link href="/upi/setup" className="btn-primary h-10 w-full justify-center">
+                  {t("upi.profile.find")}
+                </Link>
+              </div>
             ) : (
-              <p className="text-[12px] leading-relaxed text-ink-soft">{t("auth.readOnly")}</p>
+              <>
+                <ul className="space-y-2">
+                  {profiles.map((profile) => {
+                    const tracked = isProfileTracked(profile, defaultOnly);
+                    const isDefault = Number(profile.is_default) === 1;
+                    return (
+                      <li
+                        key={profile.id}
+                        className="rounded-field border border-line bg-paper px-3 py-2.5"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="flex flex-wrap items-center gap-1.5">
+                              <span className="truncate font-mono text-[12.5px] font-medium text-ink">
+                                {profile.upi_id}
+                              </span>
+                              {isDefault && (
+                                <span className="rounded-full border border-brand/20 bg-brand-soft px-2 py-[1px] text-[10px] text-brand">
+                                  {t("upi.profile.default")}
+                                </span>
+                              )}
+                              <span
+                                className={
+                                  tracked
+                                    ? "rounded-full border border-positive/25 bg-positive-soft px-2 py-[1px] text-[10px] text-positive"
+                                    : "rounded-full border border-line bg-surface px-2 py-[1px] text-[10px] text-ink-faint"
+                                }
+                              >
+                                {tracked ? t("upi.profile.tracked") : t("upi.profile.reference")}
+                              </span>
+                            </p>
+                            <p className="mt-0.5 truncate text-[11px] text-ink-faint">
+                              {profile.label} · {profile.payee_name}
+                            </p>
+                          </div>
+                          {canManage && !isDefault && (
+                            <form action={setDefaultUpiProfileAction}>
+                              <input type="hidden" name="id" value={profile.id} />
+                              <button type="submit" className="btn-ghost h-7 px-2 text-[11px]">
+                                {t("upi.profile.setDefault")}
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                <div className="mt-4 border-t border-line pt-3">
+                  <form action={setTrackOnlyDefaultAction} className="space-y-2.5">
+                    <label className="flex items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        name="defaultOnly"
+                        defaultChecked={defaultOnly}
+                        className="mt-0.5 size-4 shrink-0 accent-[var(--color-brand)]"
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-[12.5px] font-medium text-ink">
+                          {t("upi.track.onlyDefault")}
+                        </span>
+                        <span className="mt-0.5 block text-[11.5px] leading-relaxed text-ink-soft">
+                          {t("upi.track.onlyDefaultBody")}
+                        </span>
+                      </span>
+                    </label>
+                    <p className="rounded-field bg-sunken/60 px-2.5 py-2 text-[11px] leading-relaxed text-ink-soft">
+                      {defaultOnly
+                        ? t("upi.track.on", { upiId: defaultProfile?.upi_id ?? "—" })
+                        : t("upi.track.off", { n: profiles.length })}
+                    </p>
+                    <p className="text-[11px] leading-relaxed text-ink-faint">
+                      {t("upi.track.scope")}
+                    </p>
+                    {canManage && (
+                      <button type="submit" className="btn-secondary h-9">
+                        {t("upi.track.save")}
+                      </button>
+                    )}
+                  </form>
+                </div>
+              </>
             )}
           </Panel>
 
@@ -442,7 +429,11 @@ export default async function UpiPage({
               <p className="mb-3 text-[12px] leading-relaxed text-ink-faint">{t("upi.handles.empty")}</p>
             )}
             {canManage && customers.length > 0 && (
-              <form action={addPartyUpiAction} className="space-y-2.5 border-t border-line pt-3">
+              <details className="border-t border-line pt-3">
+                <summary className="cursor-pointer text-[12px] font-medium text-ink-soft">
+                  {t("upi.handles.add")}
+                </summary>
+                <form action={addPartyUpiAction} className="mt-2 space-y-2.5">
                 <select name="partyId" className="field" aria-label={t("upi.handles.party")} required>
                   <option value="">{t("upi.handles.party")}</option>
                   {customers.map((customer) => (
@@ -458,10 +449,11 @@ export default async function UpiPage({
                   aria-label={t("upi.handles.upiId")}
                   required
                 />
-                <button type="submit" className="btn-secondary h-9">
-                  {t("upi.handles.add")}
-                </button>
-              </form>
+                  <button type="submit" className="btn-secondary h-9">
+                    {t("upi.handles.add")}
+                  </button>
+                </form>
+              </details>
             )}
           </Panel>
 

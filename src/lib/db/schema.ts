@@ -13,17 +13,25 @@
  * - `verification_status` is deliberately separate from `status`. Recording a
  *   payment is not evidence that money moved.
  */
+import "server-only";
+
 /**
  * Engine-level settings for the SQLite driver only.
  *
  * These are deliberately outside SCHEMA_SQL: D1 rejects `journal_mode` with
  * SQLITE_AUTH (it manages WAL itself) and always enforces foreign keys. Keeping
  * the PRAGMAs separate is what lets the identical schema run on both engines.
+ *
+ * Order matters. `journal_mode = WAL` is the first statement that can need a
+ * lock (converting a rollback-journal file, or waiting on another connection),
+ * so the timeout has to be in force before it runs. With the timeout set last,
+ * a busy database failed that statement immediately with SQLITE_BUSY instead of
+ * waiting for the lock to clear.
  */
 export const SQLITE_PRAGMAS = `
+PRAGMA busy_timeout = 5000;
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
-PRAGMA busy_timeout = 5000;
 `;
 
 export const SCHEMA_SQL = `
@@ -130,8 +138,85 @@ CREATE TABLE IF NOT EXISTS parties (
   notes TEXT,
   is_archived INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  -- Structured place fields, added in v16. city_status separates "nobody has
+  -- looked yet" from "the owner said it is not known". A city is never parsed
+  -- from address, so a neighbourhood is never mistaken for a city.
+  city TEXT,
+  state TEXT,
+  pincode TEXT,
+  city_status TEXT NOT NULL DEFAULT 'unreviewed'
 );
+
+-- ---------------------------------------------------------------------------
+-- v16 — roles and sides for one contact
+--
+-- A person can be a buyer, a supplier, or both. parties.kind stays as the
+-- primary financial side because old code and old links read it, but it is no
+-- longer the definition of the relationship.
+--
+-- customer and supplier are financial roles: they decide which balance a
+-- contact can have. distributor, stockist and other are labels. A label never
+-- creates money.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS party_roles (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL REFERENCES business(id),
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('customer','supplier','distributor','stockist','other')),
+  created_at TEXT NOT NULL,
+  UNIQUE (party_id, role)
+);
+
+CREATE INDEX IF NOT EXISTS idx_party_roles_business ON party_roles(business_id, role);
+CREATE INDEX IF NOT EXISTS idx_party_roles_party ON party_roles(party_id);
+
+-- One ledger account per side. The buyer side posts to a receivable account and
+-- the supplier side posts to a payable account, so one contact can show both
+-- "Owes you" and "You owe" without ever netting the two.
+CREATE TABLE IF NOT EXISTS party_accounts (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL REFERENCES business(id),
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  side TEXT NOT NULL CHECK (side IN ('customer','supplier')),
+  ledger_account_id TEXT NOT NULL REFERENCES ledger_accounts(id),
+  created_at TEXT NOT NULL,
+  UNIQUE (party_id, side)
+);
+
+CREATE INDEX IF NOT EXISTS idx_party_accounts_party ON party_accounts(party_id);
+CREATE INDEX IF NOT EXISTS idx_party_accounts_ledger ON party_accounts(ledger_account_id);
+
+CREATE TRIGGER IF NOT EXISTS trg_party_roles_tenant_insert
+BEFORE INSERT ON party_roles
+FOR EACH ROW
+WHEN NEW.business_id <> (SELECT business_id FROM parties WHERE id = NEW.party_id)
+BEGIN
+  SELECT RAISE(ABORT, 'role business_id does not match its party');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_party_roles_tenant_immutable
+BEFORE UPDATE OF business_id ON party_roles
+FOR EACH ROW WHEN NEW.business_id <> OLD.business_id
+BEGIN SELECT RAISE(ABORT, 'business_id is immutable'); END;
+
+-- The account must belong to the same business as the party, and its ledger
+-- kind must match the side: a supplier side can never point at a receivable.
+CREATE TRIGGER IF NOT EXISTS trg_party_accounts_tenant_insert
+BEFORE INSERT ON party_accounts
+FOR EACH ROW
+WHEN NEW.business_id <> (SELECT business_id FROM parties WHERE id = NEW.party_id)
+  OR NEW.business_id <> (SELECT business_id FROM ledger_accounts WHERE id = NEW.ledger_account_id)
+  OR (SELECT kind FROM ledger_accounts WHERE id = NEW.ledger_account_id)
+       <> (CASE NEW.side WHEN 'customer' THEN 'receivable' ELSE 'payable' END)
+BEGIN
+  SELECT RAISE(ABORT, 'party account does not match its party and side');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_party_accounts_tenant_immutable
+BEFORE UPDATE OF business_id ON party_accounts
+FOR EACH ROW WHEN NEW.business_id <> OLD.business_id
+BEGIN SELECT RAISE(ABORT, 'business_id is immutable'); END;
 
 CREATE TABLE IF NOT EXISTS categories (
   id TEXT PRIMARY KEY,
@@ -557,6 +642,51 @@ CREATE TABLE IF NOT EXISTS truecaller_requests (
 CREATE INDEX IF NOT EXISTS idx_truecaller_expiry ON truecaller_requests(expires_at);
 
 -- ---------------------------------------------------------------------------
+-- v9 — Truecaller request context
+--
+-- request_ref is the 12-character correlation handle support quotes. It is the
+-- same value the log line and the browser already show, previously derived by
+-- hashing every nonce; written once at creation so a look-up is one indexed read
+-- instead of a scan of the whole table.
+--
+-- candidate_salt/candidate_hashes exist only when a profile carried more than one
+-- Indian mobile and the person has to say which one is theirs. They hold salted
+-- SHA-256 digests and the mask shown on screen, never the numbers: the match with
+-- what the user types is what promotes the request to 'verified'. The columns are
+-- cleared the moment the request is resolved or expires.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS truecaller_request_state (
+  nonce TEXT PRIMARY KEY REFERENCES truecaller_requests(nonce) ON DELETE CASCADE,
+  request_ref TEXT NOT NULL,
+  candidate_salt TEXT,
+  candidate_hashes TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_truecaller_state_ref ON truecaller_request_state(request_ref);
+
+-- ---------------------------------------------------------------------------
+-- v10 — the shape of a refused Truecaller profile
+--
+-- truecaller_requests.failure_reason names the stage a verification stopped at,
+-- but it cannot
+-- describe a payload. When the stage is "the phone list is not what we read",
+-- the next question is always "what was it?" — and on 5 December 2026 that
+-- question had no answer because the payload was never kept in any form.
+--
+-- This table holds the answer without holding any data: how many entries the
+-- list had, how many were strings, how many distinct Indian mobiles came out,
+-- the JSON type of each entry, and the field names an object entry used. No
+-- number, no value and no profile body is written here, ever. It exists only
+-- for requests that were refused, and it is deleted with its request.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS truecaller_diagnostics (
+  nonce TEXT PRIMARY KEY REFERENCES truecaller_requests(nonce) ON DELETE CASCADE,
+  detail_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+-- ---------------------------------------------------------------------------
 -- v6 — merchant-owned UPI utilities
 --
 -- This is deliberately not a payment gateway: no credentials, no NPCI or bank
@@ -898,6 +1028,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_sms_events_message
   ON sms_events(device_id, provider_message_id)
   WHERE device_id IS NOT NULL AND provider_message_id IS NOT NULL;
 
+-- One row means "a confirmation of this message is in flight".
+-- The primary key is the compare-and-set that stops two concurrent
+-- confirmations from both deciding to post. The row is deleted when the
+-- attempt ends; a row left by a crash is stolen after a few minutes, and the
+-- fresh duplicate check then finds the entry the crashed attempt posted.
+CREATE TABLE IF NOT EXISTS sms_event_claims (
+  event_id TEXT PRIMARY KEY REFERENCES sms_events(id) ON DELETE CASCADE,
+  business_id TEXT NOT NULL REFERENCES business(id),
+  claimed_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sms_event_claims_business
+  ON sms_event_claims(business_id);
+
+CREATE TRIGGER IF NOT EXISTS trg_sms_event_claims_tenant_insert
+BEFORE INSERT ON sms_event_claims
+FOR EACH ROW
+WHEN NEW.business_id <> (SELECT business_id FROM sms_events WHERE id = NEW.event_id)
+BEGIN SELECT RAISE(ABORT, 'claim business_id does not match its event'); END;
+
 CREATE TRIGGER IF NOT EXISTS trg_sms_devices_tenant_immutable
 BEFORE UPDATE OF business_id ON sms_devices
 FOR EACH ROW WHEN NEW.business_id <> OLD.business_id
@@ -970,4 +1120,583 @@ CREATE TRIGGER IF NOT EXISTS trg_sms_ai_usage_tenant_immutable
 BEFORE UPDATE OF business_id ON sms_ai_usage
 FOR EACH ROW WHEN NEW.business_id <> OLD.business_id
 BEGIN SELECT RAISE(ABORT, 'business_id is immutable'); END;
+
+-- ---------------------------------------------------------------------------
+-- v11 — language preferences and UPI tracking scope
+--
+-- A person may read the books in one language and also speak or type in
+-- several. These are per-user, not per-business: two staff sharing one set of
+-- books can each choose a different interface language. Exactly one row per
+-- person is primary, enforced by a partial unique index so two primaries cannot
+-- exist even if two requests race.
+--
+-- locale is the ISO 639 code from the Eighth Schedule list, not a BCP-47 tag:
+-- the interface locale is derived from it. A language whose strings are not
+-- translated yet is still stored, and the interface falls back string by
+-- string rather than pretending the translation exists.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS user_languages (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  locale TEXT NOT NULL,
+  is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (user_id, locale)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_user_languages_primary
+  ON user_languages(user_id) WHERE is_primary = 1;
+CREATE INDEX IF NOT EXISTS idx_user_languages_user
+  ON user_languages(user_id, is_primary DESC);
+
+-- ---------------------------------------------------------------------------
+-- v11 — which saved UPI IDs the ledger is allowed to track
+--
+-- A merchant often keeps a personal and a business UPI ID in the same books.
+-- "Track only my default UPI ID" is a real privacy boundary, not a display
+-- preference: when default_only = 1 every other saved ID is excluded from
+-- payment requests and from automatic matching. The default itself is still
+-- chosen on upi_profiles, so there is exactly one source of truth for it.
+--
+-- discovery_consent_at is the recorded moment a person allowed the app to read
+-- the UPI handles already present in their own imported statements. No reading
+-- happens before this timestamp exists. No other app, SMS inbox, notification
+-- or accessibility data is ever read.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS upi_tracking_settings (
+  business_id TEXT PRIMARY KEY REFERENCES business(id) ON DELETE CASCADE,
+  default_only INTEGER NOT NULL DEFAULT 0 CHECK (default_only IN (0, 1)),
+  discovery_consent_at TEXT,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT
+);
+
+-- Discovery groups the merchant's own imported statement lines by the UPI
+-- handle seen on them. Without this index that is a full scan of every line on
+-- every visit to the setup screen.
+CREATE INDEX IF NOT EXISTS idx_statement_lines_vpa
+  ON statement_lines(business_id, counterparty_vpa)
+  WHERE counterparty_vpa IS NOT NULL;
+
+-- ---------------------------------------------------------------------------
+-- v12 — documents the person chose to read
+--
+-- An uploaded file is evidence, not a transaction. The registry stores its
+-- fingerprint so the same file is recognised when it is uploaded again, and so
+-- a double-tap on Confirm cannot post the same draft twice. The unique key is
+-- per business: two businesses may hold the same invoice, and neither may see
+-- the other's upload.
+--
+-- transaction_id is NULL while a confirmation is in flight, which is what
+-- makes a crashed request recoverable after the claim window rather than
+-- silently stuck.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS intake_documents (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  content_hash TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  chars INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  UNIQUE (business_id, content_hash)
+);
+
+CREATE INDEX IF NOT EXISTS idx_intake_documents_business
+  ON intake_documents(business_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS intake_document_uses (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  document_id TEXT NOT NULL REFERENCES intake_documents(id) ON DELETE CASCADE,
+  candidate_key TEXT NOT NULL,
+  source TEXT NOT NULL,
+  transaction_id TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (document_id, candidate_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_intake_document_uses_business
+  ON intake_document_uses(business_id, created_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- v13 — recognising the same invoice under a different file
+--
+-- Exact bytes catch a renamed copy. They do not catch a re-scan, a re-photo, or
+-- a download from a portal: those have different bytes and the same bill. The
+-- signature keeps the normalised reading (so whitespace alone is not a
+-- difference) and the printed invoice number (so an OCR character slip does not
+-- hide an earlier reading). A keyed row is evidence about a document, never a
+-- transaction and never a settlement.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS intake_document_signatures (
+  document_id TEXT PRIMARY KEY REFERENCES intake_documents(id) ON DELETE CASCADE,
+  business_id TEXT NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  text_hash TEXT,
+  invoice_no TEXT,
+  pages INTEGER NOT NULL DEFAULT 1,
+  ocr INTEGER NOT NULL DEFAULT 0 CHECK (ocr IN (0, 1)),
+  language TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_intake_signatures_text
+  ON intake_document_signatures(business_id, text_hash)
+  WHERE text_hash IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_intake_signatures_invoice
+  ON intake_document_signatures(business_id, invoice_no)
+  WHERE invoice_no IS NOT NULL;
+
+CREATE TRIGGER IF NOT EXISTS trg_intake_signatures_tenant_insert
+BEFORE INSERT ON intake_document_signatures
+FOR EACH ROW
+WHEN NEW.business_id <> (SELECT business_id FROM intake_documents WHERE id = NEW.document_id)
+BEGIN SELECT RAISE(ABORT, 'signature business_id does not match its document'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_intake_signatures_tenant_immutable
+BEFORE UPDATE OF business_id ON intake_document_signatures
+FOR EACH ROW WHEN NEW.business_id <> OLD.business_id
+BEGIN SELECT RAISE(ABORT, 'business_id is immutable'); END;
+
+-- ---------------------------------------------------------------------------
+-- v14 — acquisition sources, acquired items and reusable payment profiles
+--
+-- A source row is a permission record, not a credential store: it says which
+-- source the business allowed, what it was allowed to read, and when it last
+-- worked. No bank password, PIN, OTP, app database or message content is kept
+-- here.
+--
+-- An acquired item is evidence about something a source revealed. It is never a
+-- transaction: the ledger is only written when a person confirms a prepared
+-- draft through the existing posting engine. The fingerprint is per business,
+-- so running the same source twice updates one row instead of creating a second
+-- copy of the same fact.
+--
+-- A payment profile is a reusable payee the person confirmed after seeing it on
+-- a QR code or a shared link. It is a lookup aid for matching, never proof that
+-- a payment happened.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS acquisition_sources (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('connected', 'disconnected')),
+  permission TEXT NOT NULL CHECK (permission IN ('granted', 'denied', 'revoked', 'not_requested')),
+  scope_label TEXT,
+  connected_at TEXT,
+  last_attempt_at TEXT,
+  last_success_at TEXT,
+  last_error TEXT,
+  items_discovered INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  UNIQUE (business_id, source_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_acquisition_sources_business
+  ON acquisition_sources(business_id, status);
+
+CREATE TABLE IF NOT EXISTS acquisition_items (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL,
+  source_ref TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  evidence_ref TEXT,
+  evidence_text TEXT,
+  retrieved_at TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  confidence REAL NOT NULL DEFAULT 0,
+  consent TEXT NOT NULL,
+  duplicate_status TEXT NOT NULL CHECK (duplicate_status IN ('new', 'repeat', 'changed')),
+  duplicate_of TEXT,
+  match_status TEXT NOT NULL CHECK (match_status IN ('none', 'matched', 'ambiguous', 'conflict')),
+  match_party_id TEXT REFERENCES parties(id) ON DELETE SET NULL,
+  match_detail TEXT,
+  review_status TEXT NOT NULL CHECK (review_status IN ('needs_review', 'ready', 'dismissed', 'imported')),
+  review_reasons TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (business_id, fingerprint)
+);
+
+CREATE INDEX IF NOT EXISTS idx_acquisition_items_review
+  ON acquisition_items(business_id, review_status, retrieved_at DESC);
+CREATE INDEX IF NOT EXISTS idx_acquisition_items_source
+  ON acquisition_items(business_id, source_type, source_ref);
+
+CREATE TABLE IF NOT EXISTS payment_profiles (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  party_id TEXT REFERENCES parties(id) ON DELETE SET NULL,
+  vpa TEXT NOT NULL,
+  payee_name TEXT NOT NULL,
+  label TEXT,
+  status TEXT NOT NULL CHECK (status IN ('active', 'conflict')),
+  times_used INTEGER NOT NULL DEFAULT 0,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  UNIQUE (business_id, vpa)
+);
+
+CREATE INDEX IF NOT EXISTS idx_payment_profiles_business
+  ON payment_profiles(business_id, status);
+
+CREATE TRIGGER IF NOT EXISTS trg_acquisition_items_party_tenant
+BEFORE INSERT ON acquisition_items
+FOR EACH ROW
+WHEN NEW.match_party_id IS NOT NULL
+  AND NEW.match_party_id NOT IN (SELECT id FROM parties WHERE business_id = NEW.business_id)
+BEGIN SELECT RAISE(ABORT, 'acquired item party is not in this business'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_acquisition_items_business_immutable
+BEFORE UPDATE OF business_id ON acquisition_items
+FOR EACH ROW WHEN NEW.business_id <> OLD.business_id
+BEGIN SELECT RAISE(ABORT, 'business_id is immutable'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_payment_profiles_party_tenant
+BEFORE INSERT ON payment_profiles
+FOR EACH ROW
+WHEN NEW.party_id IS NOT NULL
+  AND NEW.party_id NOT IN (SELECT id FROM parties WHERE business_id = NEW.business_id)
+BEGIN SELECT RAISE(ABORT, 'payment profile party is not in this business'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_payment_profiles_business_immutable
+BEFORE UPDATE OF business_id ON payment_profiles
+FOR EACH ROW WHEN NEW.business_id <> OLD.business_id
+BEGIN SELECT RAISE(ABORT, 'business_id is immutable'); END;
+
+-- ---------------------------------------------------------------------------
+-- v15 — synchronisation state and the folder index
+--
+-- A sync state row is the per-source cursor and retry memory: what was read up
+-- to, what failed, how many times, and when a retry is allowed. It is keyed by
+-- (business, source) and never stores a file, a message or a credential.
+--
+-- A folder entry is one file the person allowed Ledger to see, identified by its
+-- path inside the folder they opened. The hash is of the file's bytes, so the
+-- same invoice copied into two folders is still one document, and a file whose
+-- bytes changed is recognised as changed rather than read twice. The index is
+-- deleted when the folder permission is revoked.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS acquisition_sync_state (
+  business_id TEXT NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL,
+  cursor TEXT,
+  retry_count INTEGER NOT NULL DEFAULT 0,
+  next_retry_at TEXT,
+  last_error_class TEXT,
+  last_error_detail TEXT,
+  items_failed INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (business_id, source_type)
+);
+
+CREATE TABLE IF NOT EXISTS acquisition_sync_runs (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  source_type TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  outcome TEXT NOT NULL CHECK (outcome IN ('running', 'ok', 'partial', 'failed', 'blocked')),
+  found INTEGER NOT NULL DEFAULT 0,
+  added INTEGER NOT NULL DEFAULT 0,
+  changed INTEGER NOT NULL DEFAULT 0,
+  duplicates INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0,
+  error_class TEXT,
+  detail TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_acquisition_sync_runs
+  ON acquisition_sync_runs(business_id, source_type, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS acquisition_folder_entries (
+  id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  folder_label TEXT NOT NULL,
+  path TEXT NOT NULL,
+  size INTEGER NOT NULL DEFAULT 0,
+  modified_at INTEGER,
+  content_hash TEXT,
+  status TEXT NOT NULL CHECK (status IN ('new', 'reading', 'ready', 'failed', 'changed')),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  error_class TEXT,
+  document_id TEXT,
+  item_count INTEGER NOT NULL DEFAULT 0,
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (business_id, folder_label, path)
+);
+
+CREATE INDEX IF NOT EXISTS idx_acquisition_folder_entries
+  ON acquisition_folder_entries(business_id, folder_label, status);
+CREATE INDEX IF NOT EXISTS idx_acquisition_folder_entries_hash
+  ON acquisition_folder_entries(business_id, content_hash);
+
+CREATE TRIGGER IF NOT EXISTS trg_acquisition_folder_document_tenant
+BEFORE INSERT ON acquisition_folder_entries
+FOR EACH ROW
+WHEN NEW.document_id IS NOT NULL
+  AND NEW.document_id NOT IN (SELECT id FROM intake_documents WHERE business_id = NEW.business_id)
+BEGIN SELECT RAISE(ABORT, 'folder entry document is not in this business'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_acquisition_folder_document_tenant_update
+BEFORE UPDATE OF document_id ON acquisition_folder_entries
+FOR EACH ROW
+WHEN NEW.document_id IS NOT NULL
+  AND NEW.document_id NOT IN (SELECT id FROM intake_documents WHERE business_id = NEW.business_id)
+BEGIN SELECT RAISE(ABORT, 'folder entry document is not in this business'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_acquisition_folder_business_immutable
+BEFORE UPDATE OF business_id ON acquisition_folder_entries
+FOR EACH ROW WHEN NEW.business_id <> OLD.business_id
+BEGIN SELECT RAISE(ABORT, 'business_id is immutable'); END;
+
+-- ---------------------------------------------------------------------------
+-- v17 — problem reports
+--
+-- A report is written once, by the person who saw the problem, and is kept for
+-- the operator to read later. The report id is the primary key, so the number a
+-- person is shown is the number the operator works from; there is no internal
+-- row id to leak. A report belongs to one business and one user, both taken
+-- from the session at write time and immutable afterwards.
+--
+-- The message is capped at 2,000 characters here as well as in the service, so
+-- a write that bypasses the service still cannot store an unbounded blob. No
+-- screenshot, URL or financial row is stored in this stage.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS problem_reports (
+  report_id TEXT PRIMARY KEY,
+  business_id TEXT NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  screen TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('bug', 'wrong_data', 'login', 'payment', 'performance', 'other')),
+  message TEXT NOT NULL CHECK (length(message) BETWEEN 1 AND 2000),
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'reviewing', 'in_progress', 'resolved')),
+  app_version TEXT,
+  browser TEXT,
+  locale TEXT,
+  submission_id TEXT CHECK (submission_id IS NULL OR length(submission_id) BETWEEN 16 AND 64),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  resolved_at TEXT
+);
+
+-- Business-scoped retrieval, status filtering and date-based queries.
+CREATE INDEX IF NOT EXISTS idx_problem_reports_business
+  ON problem_reports(business_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_problem_reports_status
+  ON problem_reports(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_problem_reports_created
+  ON problem_reports(created_at);
+CREATE INDEX IF NOT EXISTS idx_problem_reports_user
+  ON problem_reports(user_id, created_at DESC);
+
+-- A retry carries the same submission id. Scoping the uniqueness to the
+-- business and the person means one browser's token cannot suppress another
+-- person's report, even if both generate the same value.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_problem_reports_submission
+  ON problem_reports(business_id, user_id, submission_id)
+  WHERE submission_id IS NOT NULL;
+
+-- A report cannot be moved to another business or handed to another person
+-- after it is written. Status, message and resolution stay writable for the
+-- status workflow that arrives in a later stage.
+CREATE TRIGGER IF NOT EXISTS trg_problem_reports_business_immutable
+BEFORE UPDATE OF business_id ON problem_reports
+FOR EACH ROW WHEN NEW.business_id <> OLD.business_id
+BEGIN SELECT RAISE(ABORT, 'business_id is immutable'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_problem_reports_user_immutable
+BEFORE UPDATE OF user_id ON problem_reports
+FOR EACH ROW WHEN NEW.user_id <> OLD.user_id
+BEGIN SELECT RAISE(ABORT, 'user_id is immutable'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_problem_reports_id_immutable
+BEFORE UPDATE OF report_id ON problem_reports
+FOR EACH ROW WHEN NEW.report_id <> OLD.report_id
+BEGIN SELECT RAISE(ABORT, 'report_id is immutable'); END;
+
+-- ---------------------------------------------------------------------------
+-- v18 — one optional screenshot per problem report
+--
+-- The attachment is keyed by the report id itself, so a second screenshot for
+-- the same report is impossible and a screenshot cannot exist without the
+-- report. The business column is checked against the report on insert and is
+-- immutable afterwards. No original filename, URL or image bytes are stored in
+-- the database: only the generated object name and safe dimensions.
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS problem_report_attachments (
+  report_id TEXT PRIMARY KEY REFERENCES problem_reports(report_id) ON DELETE CASCADE,
+  business_id TEXT NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  stored_name TEXT NOT NULL UNIQUE CHECK (length(stored_name) BETWEEN 10 AND 80),
+  mime TEXT NOT NULL CHECK (mime = 'image/jpeg'),
+  size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 5242880),
+  width INTEGER NOT NULL CHECK (width BETWEEN 1 AND 4096),
+  height INTEGER NOT NULL CHECK (height BETWEEN 1 AND 4096),
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_problem_report_attachments_business
+  ON problem_report_attachments(business_id, created_at DESC);
+
+CREATE TRIGGER IF NOT EXISTS trg_problem_report_attachments_tenant
+BEFORE INSERT ON problem_report_attachments
+FOR EACH ROW
+WHEN NOT EXISTS (
+  SELECT 1 FROM problem_reports
+  WHERE report_id = NEW.report_id AND business_id = NEW.business_id
+)
+BEGIN SELECT RAISE(ABORT, 'attachment report is not in this business'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_problem_report_attachments_business_immutable
+BEFORE UPDATE OF business_id ON problem_report_attachments
+FOR EACH ROW WHEN NEW.business_id <> OLD.business_id
+BEGIN SELECT RAISE(ABORT, 'business_id is immutable'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_problem_report_attachments_report_immutable
+BEFORE UPDATE OF report_id ON problem_report_attachments
+FOR EACH ROW WHEN NEW.report_id <> OLD.report_id
+BEGIN SELECT RAISE(ABORT, 'report_id is immutable'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_problem_report_attachments_name_immutable
+BEFORE UPDATE OF stored_name ON problem_report_attachments
+FOR EACH ROW WHEN NEW.stored_name <> OLD.stored_name
+BEGIN SELECT RAISE(ABORT, 'stored_name is immutable'); END;
 `;
+
+/**
+ * The columns this schema expects, one entry per column of every table.
+ *
+ * Why this exists: the SQLite driver applies customer-column migrations from
+ * `migrate.ts`, so an existing file gains a column that a later version added.
+ * The D1 driver has no such step — and it cannot have one, because the only SQL
+ * it can replay is the CREATE text. `CREATE TABLE IF NOT EXISTS` is a no-op on a
+ * table that already exists, so a column added to SCHEMA_SQL after a database
+ * was first created never reached a deployed database. The first query that
+ * selected that column then failed with `D1_ERROR: no such column`, inside the
+ * page render, which is the error screen the phone showed.
+ *
+ * Reading the expected columns back out of the same text the CREATE statements
+ * come from keeps the repair and the schema in step: there is no second list to
+ * forget.
+ */
+export interface SchemaColumn {
+  table: string;
+  column: string;
+  /** The column's own definition: type, defaults and constraints. */
+  definition: string;
+}
+
+/** Table constraints are not columns, so a repair must skip them. */
+const CONSTRAINT_START = /^(PRIMARY|UNIQUE|CHECK|FOREIGN|CONSTRAINT)\b/i;
+
+/** Whole-line `--` comments carry prose, not SQL. */
+function withoutCommentLines(script: string): string {
+  return script
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n");
+}
+
+/** Splits a CREATE TABLE body on its top-level commas only. */
+function splitColumnList(body: string): string[] {
+  const chunks: string[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  let current = "";
+
+  for (const char of body) {
+    if (quote) {
+      current += char;
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "'" || char === '"' || char === "`") {
+      quote = char;
+      current += char;
+      continue;
+    }
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (char === "," && depth === 0) {
+      chunks.push(current);
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  if (current.trim()) chunks.push(current);
+  return chunks;
+}
+
+export function schemaColumns(sql: string = SCHEMA_SQL): SchemaColumn[] {
+  const script = withoutCommentLines(sql);
+  const columns: SchemaColumn[] = [];
+  const header = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z_]\w*)\s*\(/gi;
+  let match: RegExpExecArray | null = header.exec(script);
+
+  while (match) {
+    const table = match[1];
+    const start = header.lastIndex;
+    let depth = 1;
+    let quote: string | null = null;
+    let end = start;
+
+    for (; end < script.length; end += 1) {
+      const char = script[end];
+      if (quote) {
+        if (char === quote) quote = null;
+        continue;
+      }
+      if (char === "'" || char === '"' || char === "`") {
+        quote = char;
+        continue;
+      }
+      if (char === "(") depth += 1;
+      else if (char === ")") {
+        depth -= 1;
+        if (depth === 0) break;
+      }
+    }
+
+    for (const raw of splitColumnList(script.slice(start, end))) {
+      const chunk = raw.trim().replace(/,$/, "").trim();
+      if (!chunk || CONSTRAINT_START.test(chunk)) continue;
+      const parsed = /^("([^"]+)"|`([^`]+)`|\[([^\]]+)\]|([A-Za-z_]\w*))\s+([\s\S]+)$/.exec(chunk);
+      if (!parsed) continue;
+      const column = parsed[2] ?? parsed[3] ?? parsed[4] ?? parsed[5];
+      const definition = (parsed[6] ?? "").trim();
+      if (!column || !definition) continue;
+      columns.push({ table, column, definition });
+    }
+
+    header.lastIndex = end + 1;
+    match = header.exec(script);
+  }
+
+  return columns;
+}
+
+/**
+ * A cheap fingerprint of the schema text.
+ *
+ * The deployed driver uses it to notice that the schema changed even when the
+ * version string did not, which is exactly the case that broke the preview: a
+ * table and four columns were added inside v16 after v16 had already shipped.
+ */
+export function schemaFingerprint(sql: string = SCHEMA_SQL): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < sql.length; index += 1) {
+    hash ^= sql.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${(hash >>> 0).toString(16).padStart(8, "0")}-${sql.length.toString(16)}`;
+}
+

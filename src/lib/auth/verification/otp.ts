@@ -1,3 +1,5 @@
+import "server-only";
+
 import { createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { all, newId, nowIso, one, run } from "../../db";
 import type { SmsSender } from "./sms";
@@ -70,12 +72,18 @@ export interface CreatedChallenge {
  *
  * The row is written first so an SMS failure leaves an auditable, already
  * unusable challenge rather than a code that might still arrive later.
+ *
+ * `deliver: false` writes the same row for a number that is not eligible for
+ * sign-in and never calls the provider. The code it hashes is never shown to
+ * anyone, so the challenge can only ever answer "not correct" — which is what
+ * keeps an unregistered number indistinguishable from a registered one.
  */
 export async function createChallenge(input: {
   phoneE164: string;
   purpose: OTPPurpose;
   ip: string | null;
   sender: SmsSender;
+  deliver?: boolean;
 }): Promise<CreatedChallenge> {
   const code = generateCode();
   const salt = randomBytes(16).toString("hex");
@@ -90,6 +98,8 @@ export async function createChallenge(input: {
      VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, NULL, ?, ?, NULL)`,
     [id, input.phoneE164, input.purpose, hashCode(code, salt), salt, OTP_MAX_ATTEMPTS, createdAt, expiresAt, input.ip, input.sender.id],
   );
+
+  if (input.deliver === false) return { id, expiresAt, provider: input.sender.id };
 
   try {
     const delivery = await input.sender.send({

@@ -1,0 +1,13 @@
+{
+  "bank": "Synthetic Bank A",
+  "account": "XX1234",
+  "file": "phase2-summary-balances.pdf",
+  "verified": true,
+  "openingBalance": "10,000.00",
+  "closingBalance": "11,799.50",
+  "rows": [
+    { "date": "02/04/2026", "direction": "credit", "amount": "2,500.00", "balance": "12,500.00", "reference": "900000111222", "narration": "UPI/RAVI KUMAR" },
+    { "date": "03/04/2026", "direction": "debit", "amount": "1,200.50", "balance": "11,299.50", "reference": "N123456789", "narration": "VENDOR PAYMENT" },
+    { "date": "04/04/2026", "direction": "credit", "amount": "500.00", "balance": "11,799.50", "reference": null, "narration": "INTEREST CREDIT" }
+  ]
+}

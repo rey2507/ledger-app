@@ -75,8 +75,12 @@ export function SettingsForm({
             name="email"
             type="email"
             defaultValue={business.email ?? ""}
+            aria-invalid={state.field === "email" ? "true" : undefined}
             className="field"
           />
+          {state.field === "email" && state.message && (
+            <p className="hint text-negative">{t(`error.${state.message}` as DictKey)}</p>
+          )}
         </div>
         <div>
           <label htmlFor="business-gstin" className="label">

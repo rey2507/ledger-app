@@ -7,6 +7,8 @@
  * be used to probe which devices exist by timing.
  */
 
+import "server-only";
+
 const TOKEN_PREFIX = "khsms";
 
 export async function sha256Hex(value: string): Promise<string> {

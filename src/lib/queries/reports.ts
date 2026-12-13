@@ -1,9 +1,15 @@
-import { all } from "../db";
-import { getFinancialSummary, type FinancialSummary } from "../finance/summary";
+import "server-only";
+
+import { readQueries } from "../db";
+import {
+  financialSummaryFromRows,
+  financialSummaryQueries,
+  type FinancialSummary,
+} from "../finance/summary";
 import { addDays, endOfMonth, isoDate, startOfMonth } from "../format";
 import { businessDate, DEFAULT_TIMEZONE } from "../timezone";
-import { listAccounts, type AccountRow } from "./accounts";
-import { listParties, outstandingOf, type PartyRow } from "./parties";
+import { accountsFromRows, accountsQueries, type AccountRow } from "./accounts";
+import { outstandingOf, partiesFromRows, partiesQuery, type PartyRow } from "./parties";
 
 export type PeriodKind = "day" | "week" | "month" | "last_month" | "30d" | "custom";
 
@@ -154,11 +160,25 @@ function fillBuckets(range: ReportRange): TrendPoint[] {
 }
 
 export async function getReport(businessId: string, range: ReportRange): Promise<ReportData> {
-  const summary = await getFinancialSummary(businessId, range.from, range.to);
-
   const bucketExpr = range.groupBy === "month" ? "substr(t.business_date, 1, 7)" : "t.business_date";
-  const rawTrend = await all<{ bucket: string; in_minor: number; out_minor: number; entries: number }>(
-    `WITH effective AS (
+
+  // Every read this screen needs, in one database request.
+  //
+  // Before Phase 1 this was thirteen statements in a row: the five of the
+  // financial summary, then the trend, the categories, the methods, the account
+  // list, and both contact lists. None of them uses another's result, so D1 can
+  // evaluate all thirteen in one batch and the screen waits once.
+  const summaryQueries = financialSummaryQueries(businessId, range.from, range.to);
+  const accountQueries = accountsQueries(businessId, range.from, range.to);
+  const joined = await readQueries({
+    flows: summaryQueries.flows,
+    partyNets: summaryQueries.partyNets,
+    equity: summaryQueries.equity,
+    ledger: summaryQueries.ledger,
+    evidence: summaryQueries.evidence,
+    trend: {
+      params: [businessId, range.from, range.to],
+      sql: `WITH effective AS (
        SELECT t.business_date, t.amount_minor,
          CASE WHEN t.type = 'reversal'
            THEN (SELECT o.type FROM transactions o WHERE o.id = t.reverses_id)
@@ -173,23 +193,10 @@ export async function getReport(businessId: string, range: ReportRange): Promise
        COUNT(*) AS entries
      FROM effective
      GROUP BY bucket ORDER BY bucket`,
-    [businessId, range.from, range.to],
-  );
-
-  const trend = fillBuckets(range).map((point) => {
-    const match = rawTrend.find((row) => row.bucket === point.bucket);
-    return match
-      ? {
-          bucket: point.bucket,
-          inMinor: Number(match.in_minor),
-          outMinor: Number(match.out_minor),
-          entries: Number(match.entries),
-        }
-      : point;
-  });
-
-  const categories = (await all<CategorySlice>(
-    `SELECT c.id, c.name, c.kind, SUM(t.amount_minor * sign) AS total, COUNT(*) AS entries
+    },
+    categories: {
+      params: [businessId, range.from, range.to],
+      sql: `SELECT c.id, c.name, c.kind, SUM(t.amount_minor * sign) AS total, COUNT(*) AS entries
      FROM (
        SELECT t.id, t.category_id, t.amount_minor,
          CASE WHEN t.type = 'reversal'
@@ -204,11 +211,10 @@ export async function getReport(businessId: string, range: ReportRange): Promise
      GROUP BY c.id
      HAVING total <> 0
      ORDER BY total DESC`,
-    [businessId, range.from, range.to],
-  )).map((row) => ({ ...row, total: Number(row.total), entries: Number(row.entries) }));
-
-  const methods = (await all<MethodSlice>(
-    `WITH effective AS (
+    },
+    methods: {
+      params: [businessId, range.from, range.to],
+      sql: `WITH effective AS (
        SELECT t.method, t.amount_minor,
          CASE WHEN t.type = 'reversal'
            THEN (SELECT o.type FROM transactions o WHERE o.id = t.reverses_id)
@@ -224,19 +230,57 @@ export async function getReport(businessId: string, range: ReportRange): Promise
      FROM effective
      WHERE effective_type <> 'transfer'
      GROUP BY method ORDER BY (inMinor + outMinor) DESC`,
-    [businessId, range.from, range.to],
-  )).map((row) => ({
+    },
+    accountBase: accountQueries.base,
+    accountBalances: accountQueries.balances,
+    accountFlows: accountQueries.flows,
+    customers: partiesQuery(businessId, "customer"),
+    suppliers: partiesQuery(businessId, "supplier"),
+  });
+
+  const summary = financialSummaryFromRows(joined, range.from, range.to);
+
+  const rawTrend = joined.trend as unknown as {
+    bucket: string;
+    in_minor: number;
+    out_minor: number;
+    entries: number;
+  }[];
+
+  const trend = fillBuckets(range).map((point) => {
+    const match = rawTrend.find((row) => row.bucket === point.bucket);
+    return match
+      ? {
+          bucket: point.bucket,
+          inMinor: Number(match.in_minor),
+          outMinor: Number(match.out_minor),
+          entries: Number(match.entries),
+        }
+      : point;
+  });
+
+  const categories = (joined.categories as unknown as CategorySlice[]).map((row) => ({
+    ...row,
+    total: Number(row.total),
+    entries: Number(row.entries),
+  }));
+
+  const methods = (joined.methods as unknown as MethodSlice[]).map((row) => ({
     method: String(row.method),
     inMinor: Number(row.inMinor),
     outMinor: Number(row.outMinor),
     entries: Number(row.entries),
   }));
 
-  const accounts = await listAccounts(businessId, range.from, range.to);
-  const customers = (await listParties(businessId, "customer"))
+  const accounts = accountsFromRows(
+    joined.accountBase as unknown as Parameters<typeof accountsFromRows>[0],
+    joined.accountBalances as unknown as Parameters<typeof accountsFromRows>[1],
+    joined.accountFlows as unknown as Parameters<typeof accountsFromRows>[2],
+  );
+  const customers = partiesFromRows(joined.customers)
     .filter((party) => outstandingOf(party) > 0)
     .sort((a, b) => outstandingOf(b) - outstandingOf(a));
-  const suppliers = (await listParties(businessId, "supplier"))
+  const suppliers = partiesFromRows(joined.suppliers)
     .filter((party) => outstandingOf(party) > 0)
     .sort((a, b) => outstandingOf(b) - outstandingOf(a));
 

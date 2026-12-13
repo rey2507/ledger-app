@@ -24,6 +24,9 @@ import { getDriver, scalar, type Statement } from "@/lib/db";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/** Operator responses are never cacheable, not even a 404. */
+const NO_STORE = { "cache-control": "no-store" } as const;
+
 const MAX_STATEMENTS = 500;
 const TABLES = [
   "business",
@@ -32,6 +35,8 @@ const TABLES = [
   "ledger_accounts",
   "financial_accounts",
   "parties",
+  "party_roles",
+  "party_accounts",
   "categories",
   "transactions",
   "journal_lines",
@@ -55,7 +60,7 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 function denied(): Response {
-  return new NextResponse("Not found", { status: 404 });
+  return new NextResponse("Not found", { status: 404, headers: NO_STORE });
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -67,10 +72,10 @@ export async function POST(request: Request): Promise<Response> {
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json({ error: "invalid_json" }, { status: 400 });
+    return NextResponse.json({ error: "invalid_json" }, { status: 400, headers: NO_STORE });
   }
   if (!body || typeof body !== "object") {
-    return NextResponse.json({ error: "invalid_body" }, { status: 400 });
+    return NextResponse.json({ error: "invalid_body" }, { status: 400, headers: NO_STORE });
   }
 
   const driver = await getDriver();
@@ -93,16 +98,16 @@ export async function POST(request: Request): Promise<Response> {
       reversals: await scalar(
         `SELECT COUNT(*) AS n FROM transactions WHERE reversed_by_id IS NOT NULL`,
       ),
-    });
+    }, { headers: NO_STORE });
   }
 
   if (!Array.isArray(payload.statements) || payload.statements.length === 0) {
-    return NextResponse.json({ error: "no_statements" }, { status: 400 });
+    return NextResponse.json({ error: "no_statements" }, { status: 400, headers: NO_STORE });
   }
   if (payload.statements.length > MAX_STATEMENTS) {
     return NextResponse.json(
       { error: "too_many_statements", max: MAX_STATEMENTS },
-      { status: 413 },
+      { status: 413, headers: NO_STORE },
     );
   }
 
@@ -110,7 +115,7 @@ export async function POST(request: Request): Promise<Response> {
   for (const entry of payload.statements) {
     const candidate = entry as { sql?: unknown; params?: unknown };
     if (typeof candidate.sql !== "string" || !Array.isArray(candidate.params)) {
-      return NextResponse.json({ error: "invalid_statement" }, { status: 400 });
+      return NextResponse.json({ error: "invalid_statement" }, { status: 400, headers: NO_STORE });
     }
     statements.push({
       sql: candidate.sql,
@@ -126,9 +131,14 @@ export async function POST(request: Request): Promise<Response> {
     // The caller holds the operator token and is the only one who can see this;
     // the message is what makes a failed import diagnosable from outside.
     return NextResponse.json(
-      { error: "batch_failed", message: error instanceof Error ? error.message : String(error) },
-      { status: 400 },
+      {
+        error: "batch_failed",
+        // Bounded: a driver message is useful to the operator holding the token,
+        // but an unbounded blob is not, and a response is not a log sink.
+        message: (error instanceof Error ? error.message : String(error)).slice(0, 300),
+      },
+      { status: 400, headers: NO_STORE },
     );
   }
-  return NextResponse.json({ ok: true, applied: statements.length });
+  return NextResponse.json({ ok: true, applied: statements.length }, { headers: NO_STORE });
 }

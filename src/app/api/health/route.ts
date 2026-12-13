@@ -37,7 +37,25 @@ export async function GET(): Promise<Response> {
         0,
     );
     body.database = "ok";
-    body.businesses = await scalar<number>("SELECT COUNT(*) FROM business");
+    // No tenant counts: readiness needs to know that the schema answers, not how
+    // many businesses exist. A public endpoint that reports book volume is a
+    // disclosure with no operational value.
+    await scalar<number>("SELECT COUNT(*) FROM business");
+    // Feature readiness, not tenant data: whether the acquisition tables this
+    // build writes to actually exist. A deployment that skipped a migration is
+    // otherwise only discoverable by signing in and uploading a document.
+    const tableExists = async (name: string) =>
+      Number(
+        await scalar<number>(
+          `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?`,
+          [name],
+        ),
+      ) > 0;
+    body.schema = {
+      intakeRegistry: await tableExists("intake_documents"),
+      intakeSignatures: await tableExists("intake_document_signatures"),
+      intakeClaims: await tableExists("intake_document_uses"),
+    };
   } catch (error) {
     // The message only, never the configuration or a path: enough to diagnose a
     // missing binding or a failed migration from the deployment log.

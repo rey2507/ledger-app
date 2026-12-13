@@ -1,0 +1,45 @@
+{
+  "bottomNav": {
+    "People": {
+      "url": "/customers",
+      "ok": true
+    },
+    "Activity": {
+      "url": "/transactions",
+      "ok": true
+    },
+    "Insights": {
+      "url": "/reports",
+      "ok": true
+    },
+    "Add": {
+      "url": "/intake",
+      "ok": true
+    },
+    "Home": {
+      "url": "/",
+      "ok": true
+    }
+  },
+  "peopleActive": "People",
+  "drawer": {
+    "opened": true,
+    "url": "/sms"
+  },
+  "recordHref": "/transactions/new?type=money_in&partyId=cus-suresh",
+  "recordPage": {
+    "url": "/transactions/new?type=money_in&partyId=cus-suresh",
+    "hasAmount": 1
+  },
+  "verificationForm": true,
+  "reverseButton": 1,
+  "sheet": {
+    "open": true,
+    "title": "What it can read"
+  },
+  "sheetClosed": true,
+  "sentenceDraft": {
+    "url": "/intake?text=Suresh%20paid%20%E",
+    "amount": 1
+  }
+}

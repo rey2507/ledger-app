@@ -1,0 +1,12 @@
+{
+  "bank": "Synthetic Bank F",
+  "account": "XX2468",
+  "file": "phase2-contradictory-direction.pdf",
+  "verified": true,
+  "openingBalance": "10,000.00",
+  "closingBalance": "10,400.00",
+  "rows": [
+    { "date": "13/04/2026", "direction": null, "amount": "100.00", "balance": "9,900.00", "reference": "900000123123", "narration": "AMBIGUOUS ENTRY" },
+    { "date": "14/04/2026", "direction": "credit", "amount": "500.00", "balance": "10,400.00", "reference": "900000321321", "narration": "UPI RECEIPT" }
+  ]
+}

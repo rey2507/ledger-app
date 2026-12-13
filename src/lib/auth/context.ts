@@ -1,10 +1,22 @@
+import "server-only";
+
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { all, one, queueRun, run, transaction } from "../db";
+import { createHash } from "node:crypto";
+import { all, one, queueRun, readQueries, run, transaction } from "../db";
 import { logAudit } from "../ledger";
 import { ensureSeeded } from "../seed";
 import { ensureBootstrapPasswords } from "./bootstrap";
-import { MIN_PASSWORD_LENGTH, hashPassword, verifyPassword } from "./password";
+import { hashPassword, verifyPassword } from "./password";
+import {
+  PASSWORD_SIGN_IN_MAX_LENGTH,
+  normalizeEmail,
+  passwordCharacterCount,
+  validateEmail,
+  validatePassword,
+  type PasswordProblem,
+} from "./credential-policy";
 import { can, isRole, type Permission, type Role } from "./permissions";
 import { consumeLoginAttempt, resetLoginAttempts } from "./rate-limit";
 import {
@@ -60,6 +72,12 @@ export interface WorkspaceContext {
   business: Business;
   role: Role;
   memberships: Membership[];
+  /**
+   * The language this person declared as primary, already read with the
+   * session. `getLocale()` used to ask for it in a second round trip on every
+   * page; it now comes with the context.
+   */
+  primaryLanguage: string | null;
 }
 
 interface UserRow extends SessionUser {
@@ -108,8 +126,175 @@ export async function listBusinessMembers(businessId: string): Promise<{
   }));
 }
 
-/** Session-derived context. Never throws: returns null when unauthenticated. */
-export async function getWorkspace(): Promise<WorkspaceContext | null> {
+/** One row of the joined session resolution below. */
+interface SessionJoinRow {
+  session_id: string;
+  active_business_id: string;
+  last_seen_at: string;
+  expires_at: string;
+  user_id: string | null;
+  user_name: string | null;
+  user_email: string | null;
+  member_business_id: string | null;
+  member_role: string | null;
+  b_id: string | null;
+  b_name: string | null;
+  legal_name: string | null;
+  currency: string | null;
+  locale: string | null;
+  timezone: string | null;
+  address: string | null;
+  phone: string | null;
+  email: string | null;
+  gstin: string | null;
+  primary_language: string | null;
+}
+
+/**
+ * The one query that resolves a session.
+ *
+ * It returns the session, its user, one row per membership with that business,
+ * and the person's declared language. Before Phase 1 this was five separate
+ * reads (session, user, memberships, business) plus a session write, and every
+ * one of them was a network round trip to D1.
+ *
+ * Nothing is trusted from the browser: the lookup is by the hash of the token,
+ * and the business shown is always one this user actually holds a membership
+ * for. A session that points at a business the user does not belong to falls
+ * back to the first real membership, exactly as before.
+ */
+const SESSION_JOIN = `
+  SELECT s.id AS session_id, s.active_business_id, s.last_seen_at, s.expires_at,
+         u.id AS user_id, u.name AS user_name, u.email AS user_email,
+         m.business_id AS member_business_id, m.role AS member_role,
+         b.id AS b_id, b.name AS b_name, b.legal_name, b.currency, b.locale,
+         b.timezone, b.address, b.phone, b.email, b.gstin,
+         lang.locale AS primary_language
+  FROM sessions s
+  LEFT JOIN users u ON u.id = s.user_id
+  LEFT JOIN business_members m ON m.user_id = s.user_id
+  LEFT JOIN business b ON b.id = m.business_id
+  LEFT JOIN user_languages lang ON lang.user_id = s.user_id AND lang.is_primary = 1
+  WHERE s.token_hash = ?
+  ORDER BY b.created_at, b.name`;
+
+/**
+ * Resolves an opaque session token into a workspace, or null.
+ *
+ * Separate from `getWorkspace()` so the rules can be tested directly, without
+ * a request or a cookie store. Every check the previous implementation made is
+ * still here, in the same order of consequence:
+ *
+ *   - an unknown token resolves to nothing;
+ *   - an expired token is deleted and resolves to nothing;
+ *   - a token whose user is gone is deleted and resolves to nothing;
+ *   - a user with no membership is deleted and resolves to nothing;
+ *   - the active business must be one of the user's memberships.
+ *
+ * Reads cost one round trip. Writes happen only when something actually
+ * changed: an expired or orphaned session, a session pointing at a business
+ * the user is not in, or a last-seen stamp older than one minute.
+ */
+export async function resolveSessionContext(token: string): Promise<WorkspaceContext | null> {
+  if (!token) return null;
+
+  const joined = await readQueries({
+    session: {
+      sql: SESSION_JOIN,
+      params: [createHash("sha256").update(token).digest("hex")],
+    },
+  });
+  const found = joined.session as unknown as SessionJoinRow[];
+  const first = found[0];
+  if (!first) return null;
+
+  const sessionId = first.session_id;
+  const nowIsoValue = new Date().toISOString();
+
+  if (!first.user_id || first.expires_at <= nowIsoValue) {
+    await deleteSessionById(sessionId);
+    return null;
+  }
+
+  const memberships: Membership[] = [];
+  for (const row of found) {
+    if (!row.member_business_id || !row.b_id) continue;
+    memberships.push({
+      businessId: row.member_business_id,
+      businessName: row.b_name ?? row.member_business_id,
+      role: isRole(row.member_role ?? "") ? (row.member_role as Role) : "viewer",
+    });
+  }
+  if (memberships.length === 0) {
+    // A user with no membership cannot be shown any books.
+    await deleteSessionById(sessionId);
+    return null;
+  }
+
+  const active =
+    memberships.find((membership) => membership.businessId === first.active_business_id) ??
+    memberships[0];
+
+  const businessRow = found.find((row) => row.b_id === active.businessId);
+  if (!businessRow) {
+    await deleteSessionById(sessionId);
+    return null;
+  }
+
+  // The session points at a business this person is not a member of (or at no
+  // business). Move it to the one that resolved, so the decision is not remade
+  // on every request.
+  if (active.businessId !== first.active_business_id) {
+    await setSessionBusiness(sessionId, active.businessId);
+  }
+
+  await touchSessionIfStale(sessionId, first.last_seen_at);
+
+  return {
+    sessionId,
+    user: { id: first.user_id, name: first.user_name ?? "", email: first.user_email },
+    business: {
+      id: businessRow.b_id as string,
+      name: businessRow.b_name ?? "",
+      legal_name: businessRow.legal_name,
+      currency: businessRow.currency ?? "INR",
+      locale: businessRow.locale ?? "en",
+      timezone: businessRow.timezone ?? "Asia/Kolkata",
+      address: businessRow.address,
+      phone: businessRow.phone,
+      email: businessRow.email,
+      gstin: businessRow.gstin,
+    },
+    role: active.role,
+    memberships,
+    primaryLanguage: first.primary_language,
+  };
+}
+
+/**
+ * Extends a session at most once a minute, and sends no statement otherwise.
+ *
+ * The old version ran the UPDATE on every page request and let the WHERE clause
+ * decide whether the row changed. On D1 that still cost a write on every tap: a
+ * write goes through the database's single write path. The row was just read, so
+ * the same test is made here, in memory, and an unchanged session costs nothing.
+ * The expiry window is unchanged.
+ */
+async function touchSessionIfStale(sessionId: string, lastSeenAt: string): Promise<void> {
+  const lastSeen = new Date(lastSeenAt).getTime();
+  if (Number.isFinite(lastSeen) && lastSeen >= Date.now() - 60_000) return;
+  await touchSession(sessionId);
+}
+
+/**
+ * Session-derived context. Never throws: returns null when unauthenticated.
+ *
+ * Wrapped in `cache()` so the layout, the page and `getLocale()` share one
+ * resolution per request instead of repeating the session lookup, the user row,
+ * the membership list, the business row and the last-seen write for every one
+ * of them.
+ */
+export const getWorkspace = cache(async (): Promise<WorkspaceContext | null> => {
   await ensureSeeded();
   await ensureBootstrapPasswords();
 
@@ -117,48 +302,8 @@ export async function getWorkspace(): Promise<WorkspaceContext | null> {
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
-  const session = await findSession(token);
-  if (!session) return null;
-
-  const user = await one<{ id: string; name: string; email: string | null }>(
-    `SELECT id, name, email FROM users WHERE id = ?`,
-    [session.user_id],
-  );
-  if (!user) {
-    await deleteSessionById(session.id);
-    return null;
-  }
-
-  const memberships = await listMemberships(user.id);
-  if (memberships.length === 0) {
-    // A user with no membership cannot be shown any books.
-    await deleteSessionById(session.id);
-    return null;
-  }
-
-  const active =
-    memberships.find((membership) => membership.businessId === session.active_business_id) ??
-    memberships[0];
-  if (active.businessId !== session.active_business_id) {
-    await setSessionBusiness(session.id, active.businessId);
-  }
-
-  const business = await one<Business>(`SELECT * FROM business WHERE id = ?`, [active.businessId]);
-  if (!business) {
-    await deleteSessionById(session.id);
-    return null;
-  }
-
-  await touchSession(session.id);
-
-  return {
-    sessionId: session.id,
-    user,
-    business,
-    role: active.role,
-    memberships,
-  };
-}
+  return resolveSessionContext(token);
+});
 
 /** For pages: unauthenticated visitors are sent to /login. */
 export async function requireWorkspace(
@@ -189,9 +334,20 @@ export async function signInWithPassword(
   await ensureSeeded();
   await ensureBootstrapPasswords();
 
-  const email = emailInput.trim().toLowerCase();
+  // The browser is never trusted for syntax, and the same normal form is used
+  // for the lookup whether the address was typed here or sent directly.
+  const emailCheck = validateEmail(emailInput);
+  if (!emailCheck.ok) return { ok: false, reason: "invalid" };
+  const email = normalizeEmail(emailCheck.email);
+
+  // The new maximum is not applied to sign-in: an older account may hold a
+  // longer password. Only absurd payloads are refused.
+  if (!password || passwordCharacterCount(password) > PASSWORD_SIGN_IN_MAX_LENGTH) {
+    return { ok: false, reason: "invalid" };
+  }
+
   const throttleKey = `${email}|${meta.ip ?? "unknown"}`;
-  if (!consumeLoginAttempt(throttleKey)) return { ok: false, reason: "locked" };
+  if (!(await consumeLoginAttempt(throttleKey))) return { ok: false, reason: "locked" };
 
   const user = email
     ? await one<UserRow>(
@@ -206,7 +362,7 @@ export async function signInWithPassword(
     return { ok: false, reason: "invalid" };
   }
 
-  resetLoginAttempts(throttleKey);
+  await resetLoginAttempts(throttleKey);
   await pruneExpiredSessions();
 
   const membership = await one<{ business_id: string }>(
@@ -250,7 +406,11 @@ export async function switchBusinessForSession(businessId: string): Promise<Swit
 
 export type PasswordChangeResult =
   | { ok: true; token: string; expiresAt: string }
-  | { ok: false; reason: "unauthenticated" | "invalid" | "weak" | "same" | "locked" };
+  | {
+      ok: false;
+      reason: "unauthenticated" | "invalid" | "weak" | "same" | "locked";
+      problem?: PasswordProblem;
+    };
 
 /**
  * Self-service password rotation.
@@ -270,7 +430,7 @@ export async function changeOwnPassword(
   if (!context) return { ok: false, reason: "unauthenticated" };
 
   const throttleKey = `password-change|${context.user.id}|${meta.ip ?? "unknown"}`;
-  if (!consumeLoginAttempt(throttleKey)) return { ok: false, reason: "locked" };
+  if (!(await consumeLoginAttempt(throttleKey))) return { ok: false, reason: "locked" };
 
   const row = await one<{ password_hash: string | null }>(
     `SELECT password_hash FROM users WHERE id = ?`,
@@ -280,10 +440,13 @@ export async function changeOwnPassword(
     return { ok: false, reason: "invalid" };
   }
 
-  if (nextPassword.length < MIN_PASSWORD_LENGTH) return { ok: false, reason: "weak" };
+  // The new policy applies only to a password being chosen now. The current
+  // password was verified above with the stored hash, whatever its age.
+  const policy = validatePassword(nextPassword);
+  if (!policy.ok) return { ok: false, reason: "weak", problem: policy.reason };
   if (verifyPassword(nextPassword, row.password_hash)) return { ok: false, reason: "same" };
 
-  resetLoginAttempts(throttleKey);
+  await resetLoginAttempts(throttleKey);
   const nextHash = hashPassword(nextPassword);
   const businessId = context.business.id;
   const userId = context.user.id;
@@ -313,6 +476,8 @@ export async function changeOwnPassword(
 
 /** Used by the operator tooling to rotate a password. */
 export async function setUserPassword(userId: string, password: string): Promise<void> {
+  const policy = validatePassword(password);
+  if (!policy.ok) throw new Error(`Password does not meet the policy: ${policy.reason}`);
   await run(`UPDATE users SET password_hash = ? WHERE id = ?`, [hashPassword(password), userId]);
 }
 

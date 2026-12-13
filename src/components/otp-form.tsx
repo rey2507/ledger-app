@@ -38,11 +38,14 @@ export function OtpForm({
   const [state, formAction, pending] = useActionState(verifyCodeAction, INITIAL);
   const [resendState, resendAction, resending] = useActionState(resendCodeAction, INITIAL);
   const message = messageFor(state, t) || messageFor(resendState, t);
+  // A resend issues a fresh challenge, so the form must verify against that one
+  // rather than the id in the URL. Otherwise the newly sent code never matches.
+  const activeChallengeId = resendState.challengeId ?? challengeId;
 
   return (
     <div className="mt-5">
       <form action={formAction} className="space-y-4">
-        <input type="hidden" name="challengeId" value={challengeId} />
+        <input type="hidden" name="challengeId" value={activeChallengeId} />
         <input type="hidden" name="next" value={next} />
         <div>
           <label htmlFor="code" className="label">
@@ -80,7 +83,7 @@ export function OtpForm({
 
       <div className="mt-4 flex flex-col items-center gap-2 text-[12.5px]">
         <form action={resendAction}>
-          <input type="hidden" name="challengeId" value={challengeId} />
+          <input type="hidden" name="challengeId" value={activeChallengeId} />
           <button
             type="submit"
             disabled={resending || resendIn > 0}

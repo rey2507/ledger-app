@@ -278,7 +278,17 @@ async function main() {
 
   /* Unauthenticated --------------------------------------------- */
   const root = await client.request("/");
-  record("an unauthenticated visit is redirected to login", redirectsTo(root, "/login"), `${root.status} → ${root.location}`);
+  record(
+    "an unauthenticated visit gets the public landing page",
+    root.status === 200 && root.body.includes("Your books, in order.") && !root.body.includes("Kaveri"),
+    `${root.status}`,
+  );
+  const anonymousWorkspace = await client.request("/transactions");
+  record(
+    "an unauthenticated workspace page is redirected to login",
+    redirectsTo(anonymousWorkspace, "/login"),
+    `${anonymousWorkspace.status} → ${anonymousWorkspace.location}`,
+  );
   const summary = await client.request("/api/assistant/summary");
   record("the assistant API rejects an unauthenticated caller", summary.status === 401, `${summary.status}`);
   const attachmentProbe = await client.request("/api/attachments/00000000-0000-0000-0000-000000000000");
@@ -389,7 +399,17 @@ async function main() {
   if (restarted) {
     const afterRestart = makeClient();
     const shell = await afterRestart.request("/");
-    record("the restarted server still redirects anonymous traffic", redirectsTo(shell, "/login"));
+    record(
+      "the restarted server still serves the public landing page",
+      shell.status === 200 && shell.body.includes("Your books, in order."),
+      `${shell.status}`,
+    );
+    const protectedAfterRestart = await afterRestart.request("/transactions");
+    record(
+      "the restarted server still redirects anonymous workspace traffic",
+      redirectsTo(protectedAfterRestart, "/login"),
+      `${protectedAfterRestart.status}`,
+    );
 
     if (attachmentId) {
       const download = await afterRestart.request(`/api/attachments/${attachmentId}`);
@@ -426,7 +446,17 @@ async function main() {
     const afterLogout = await client.request("/api/assistant/summary");
     record("the revoked session is refused", afterLogout.status === 401, `${afterLogout.status}`);
     const afterLogoutPage = await client.request("/");
-    record("the signed-out browser lands on login", redirectsTo(afterLogoutPage, "/login"), `${afterLogoutPage.status}`);
+    record(
+      "the signed-out browser lands on the public page",
+      afterLogoutPage.status === 200 && afterLogoutPage.body.includes("Your books, in order."),
+      `${afterLogoutPage.status}`,
+    );
+    const afterLogoutWorkspace = await client.request("/settings");
+    record(
+      "the signed-out browser cannot reopen a workspace page",
+      redirectsTo(afterLogoutWorkspace, "/login"),
+      `${afterLogoutWorkspace.status}`,
+    );
   }
 }
 

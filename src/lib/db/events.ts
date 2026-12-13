@@ -1,3 +1,5 @@
+import "server-only";
+
 import { newId, nowIso, run } from "./index";
 
 /**

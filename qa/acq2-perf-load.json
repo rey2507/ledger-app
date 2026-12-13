@@ -1,0 +1,14 @@
+{
+  "measuredAt": "2026-12-05T13:28:34.935Z",
+  "conditions": "Pixel 7 viewport 390x844 DPR3, 4x CPU, Fast 3G (1.6 Mbps, 150ms), cache cleared",
+  "loadMs": 4163,
+  "ttfbMs": 464,
+  "domContentLoadedMs": 897,
+  "loadEventMs": 1927,
+  "requests": 49,
+  "jsBytes": 208129,
+  "totalTransferBytes": 579783,
+  "ocrRequests": 0,
+  "heapBytes": 13331772,
+  "lcpMs": 812
+}

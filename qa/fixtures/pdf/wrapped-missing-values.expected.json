@@ -1,0 +1,13 @@
+{
+  "bank": "Synthetic Bank I",
+  "account": "XX4321",
+  "file": "wrapped-missing-values.pdf",
+  "verified": true,
+  "openingBalance": "21,500.00",
+  "closingBalance": "31,845.00",
+  "rows": [
+    { "date": "07/04/2026", "direction": "credit", "amount": "1,000.00", "balance": "22,500.00", "reference": "900000555666", "narration": "customer@oktest" },
+    { "date": "08/04/2026", "direction": "credit", "amount": "12,345.00", "balance": null, "reference": "N987654321", "narration": "INVOICE SETTLEMENT" },
+    { "date": "09/04/2026", "direction": "debit", "amount": "3,000.00", "balance": "31,845.00", "reference": null, "narration": "CHQ PAID" }
+  ]
+}

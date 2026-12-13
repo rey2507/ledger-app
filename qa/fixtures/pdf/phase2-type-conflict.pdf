@@ -1,0 +1,57 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>
+
+endobj
+4 0 obj
+<<  /Length 1047 >>
+stream
+BT /F1 10 Tf 1 0 0 1 40 815 Tm (Statement whose type cell contradicts the amount sign) Tj ET
+BT /F1 8 Tf 1 0 0 1 40 790 Tm (Txn Date) Tj ET
+BT /F1 8 Tf 1 0 0 1 120 790 Tm (Description) Tj ET
+BT /F1 8 Tf 1 0 0 1 340 790 Tm (Type) Tj ET
+BT /F1 8 Tf 1 0 0 1 380 790 Tm (Amount) Tj ET
+BT /F1 8 Tf 1 0 0 1 500 790 Tm (Balance) Tj ET
+BT /F1 9 Tf 1 0 0 1 40 768 Tm (15/04/2026) Tj ET
+BT /F1 9 Tf 1 0 0 1 120 768 Tm (REFUND) Tj ET
+BT /F1 9 Tf 1 0 0 1 340 768 Tm (Cr) Tj ET
+BT /F1 9 Tf 1 0 0 1 429.481 768 Tm (-500.00) Tj ET
+BT /F1 9 Tf 1 0 0 1 524.972 768 Tm (9,500.00) Tj ET
+BT /F1 9 Tf 1 0 0 1 40 750 Tm (16/04/2026) Tj ET
+BT /F1 9 Tf 1 0 0 1 120 750 Tm (PAYMENT) Tj ET
+BT /F1 9 Tf 1 0 0 1 340 750 Tm (Dr) Tj ET
+BT /F1 9 Tf 1 0 0 1 432.478 750 Tm (700.00) Tj ET
+BT /F1 9 Tf 1 0 0 1 524.972 750 Tm (8,800.00) Tj ET
+BT /F1 9 Tf 1 0 0 1 40 732 Tm (17/04/2026) Tj ET
+BT /F1 9 Tf 1 0 0 1 120 732 Tm (PAYMENT) Tj ET
+BT /F1 9 Tf 1 0 0 1 340 732 Tm (Dr) Tj ET
+BT /F1 9 Tf 1 0 0 1 432.478 732 Tm (200.00) Tj ET
+BT /F1 9 Tf 1 0 0 1 524.972 732 Tm (8,600.00) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000065 00000 n 
+0000000123 00000 n 
+0000000250 00000 n 
+0000001350 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1448
+%%EOF

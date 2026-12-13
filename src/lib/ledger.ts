@@ -1,3 +1,5 @@
+import "server-only";
+
 import { all, newId, nextRef, nowIso, one, queueRun, run, transaction, type SqlParam } from "./db";
 import { insertAudit, insertVerificationEvent } from "./db/events";
 import {
@@ -15,6 +17,7 @@ import {
   type VerificationStatus,
 } from "./domain";
 import { applyVerificationClaim, authorityForSource } from "./verification";
+import { resolvePartyAccount } from "./parties/accounts";
 import { parseAmount } from "./money";
 import {
   DEFAULT_TIMEZONE,
@@ -255,6 +258,11 @@ export async function prepareTransaction(
     else if (account && counterAccount.id === account.id) push("counterAccount", "sameAccount");
   }
 
+  // The side is decided by what the entry does, never by `parties.kind` alone.
+  // A contact with both roles may hold a credit sale and a supplier bill, and
+  // each posts to its own account. A contact without the needed role is refused
+  // exactly as before.
+  let partyLedgerAccountId: string | null = null;
   if (meta.needsParty) {
     party = input.partyId
       ? await one<PartyRow>(
@@ -263,9 +271,22 @@ export async function prepareTransaction(
           [input.partyId, businessId],
         )
       : null;
-    if (!party || party.kind !== meta.needsParty) {
+    const holdsRole = party
+      ? await one<{ role: string }>(
+          `SELECT role FROM party_roles WHERE business_id = ? AND party_id = ? AND role = ?`,
+          [businessId, party.id, meta.needsParty],
+        )
+      : null;
+    const side = party && (holdsRole || party.kind === meta.needsParty) ? meta.needsParty : null;
+    if (!party || !side) {
       party = null;
       push("party", "partyRequired");
+    } else {
+      partyLedgerAccountId = await resolvePartyAccount(businessId, party.id, side);
+      if (!partyLedgerAccountId) {
+        party = null;
+        push("party", "partyRequired");
+      }
     }
   }
 
@@ -302,6 +323,9 @@ export async function prepareTransaction(
 
   let lines: PostingLine[] = [];
   const value = amount.ok ? amount.minor : 0;
+  // Resolved above for the side this entry needs. Empty when no person is
+  // involved; every branch below that uses it also requires `party`.
+  const partyLedger = partyLedgerAccountId ?? "";
 
   if (type === "money_in" && account && party) {
     lines = [
@@ -313,7 +337,7 @@ export async function prepareTransaction(
         memo: `Received into ${account.name}`,
       },
       {
-        ledgerAccountId: party.ledger_account_id,
+        ledgerAccountId: partyLedger,
         ledgerName: party.name,
         debit: 0,
         credit: value,
@@ -323,7 +347,7 @@ export async function prepareTransaction(
   } else if (type === "money_out" && account && party) {
     lines = [
       {
-        ledgerAccountId: party.ledger_account_id,
+        ledgerAccountId: partyLedger,
         ledgerName: party.name,
         debit: value,
         credit: 0,
@@ -374,7 +398,7 @@ export async function prepareTransaction(
   } else if (type === "credit_sale" && party && category) {
     lines = [
       {
-        ledgerAccountId: party.ledger_account_id,
+        ledgerAccountId: partyLedger,
         ledgerName: party.name,
         debit: value,
         credit: 0,
@@ -398,7 +422,7 @@ export async function prepareTransaction(
         memo: category.name,
       },
       {
-        ledgerAccountId: party.ledger_account_id,
+        ledgerAccountId: partyLedger,
         ledgerName: party.name,
         debit: 0,
         credit: value,

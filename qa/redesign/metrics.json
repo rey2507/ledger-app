@@ -1,0 +1,222 @@
+[
+  {
+    "name": "home",
+    "w": 360,
+    "sw": 345,
+    "cw": 345,
+    "bottomNav": true,
+    "bottomNavVisible": true,
+    "minNavTarget": 69,
+    "tapTargets": 7,
+    "overflow": false
+  },
+  {
+    "name": "home",
+    "w": 430,
+    "sw": 415,
+    "cw": 415,
+    "bottomNav": true,
+    "bottomNavVisible": true,
+    "minNavTarget": 69,
+    "tapTargets": 7,
+    "overflow": false
+  },
+  {
+    "name": "home",
+    "w": 768,
+    "sw": 753,
+    "cw": 753,
+    "bottomNav": true,
+    "bottomNavVisible": false,
+    "minNavTarget": 0,
+    "tapTargets": 12,
+    "overflow": false
+  },
+  {
+    "name": "home",
+    "w": 1024,
+    "sw": 1009,
+    "cw": 1009,
+    "bottomNav": true,
+    "bottomNavVisible": false,
+    "minNavTarget": 0,
+    "tapTargets": 12,
+    "overflow": false
+  },
+  {
+    "name": "people",
+    "w": 360,
+    "sw": 345,
+    "cw": 345,
+    "bottomNav": true,
+    "bottomNavVisible": true,
+    "minNavTarget": 69,
+    "tapTargets": 12,
+    "overflow": false
+  },
+  {
+    "name": "people",
+    "w": 430,
+    "sw": 415,
+    "cw": 415,
+    "bottomNav": true,
+    "bottomNavVisible": true,
+    "minNavTarget": 69,
+    "tapTargets": 12,
+    "overflow": false
+  },
+  {
+    "name": "people",
+    "w": 768,
+    "sw": 753,
+    "cw": 753,
+    "bottomNav": true,
+    "bottomNavVisible": false,
+    "minNavTarget": 0,
+    "tapTargets": 11,
+    "overflow": false
+  },
+  {
+    "name": "people",
+    "w": 1024,
+    "sw": 1009,
+    "cw": 1009,
+    "bottomNav": true,
+    "bottomNavVisible": false,
+    "minNavTarget": 0,
+    "tapTargets": 11,
+    "overflow": false
+  },
+  {
+    "name": "person",
+    "w": 360,
+    "sw": 345,
+    "cw": 345,
+    "bottomNav": true,
+    "bottomNavVisible": true,
+    "minNavTarget": 69,
+    "tapTargets": 11,
+    "overflow": false
+  },
+  {
+    "name": "person",
+    "w": 430,
+    "sw": 415,
+    "cw": 415,
+    "bottomNav": true,
+    "bottomNavVisible": true,
+    "minNavTarget": 69,
+    "tapTargets": 11,
+    "overflow": false
+  },
+  {
+    "name": "person",
+    "w": 768,
+    "sw": 753,
+    "cw": 753,
+    "bottomNav": true,
+    "bottomNavVisible": false,
+    "minNavTarget": 0,
+    "tapTargets": 10,
+    "overflow": false
+  },
+  {
+    "name": "person",
+    "w": 1024,
+    "sw": 1009,
+    "cw": 1009,
+    "bottomNav": true,
+    "bottomNavVisible": false,
+    "minNavTarget": 0,
+    "tapTargets": 10,
+    "overflow": false
+  },
+  {
+    "name": "tx",
+    "w": 360,
+    "sw": 345,
+    "cw": 345,
+    "bottomNav": true,
+    "bottomNavVisible": true,
+    "minNavTarget": 69,
+    "tapTargets": 5,
+    "overflow": false
+  },
+  {
+    "name": "tx",
+    "w": 430,
+    "sw": 415,
+    "cw": 415,
+    "bottomNav": true,
+    "bottomNavVisible": true,
+    "minNavTarget": 69,
+    "tapTargets": 5,
+    "overflow": false
+  },
+  {
+    "name": "tx",
+    "w": 768,
+    "sw": 753,
+    "cw": 753,
+    "bottomNav": true,
+    "bottomNavVisible": false,
+    "minNavTarget": 0,
+    "tapTargets": 4,
+    "overflow": false
+  },
+  {
+    "name": "tx",
+    "w": 1024,
+    "sw": 1009,
+    "cw": 1009,
+    "bottomNav": true,
+    "bottomNavVisible": false,
+    "minNavTarget": 0,
+    "tapTargets": 4,
+    "overflow": false
+  },
+  {
+    "name": "intake",
+    "w": 360,
+    "sw": 345,
+    "cw": 345,
+    "bottomNav": true,
+    "bottomNavVisible": true,
+    "minNavTarget": 69,
+    "tapTargets": 6,
+    "overflow": false
+  },
+  {
+    "name": "intake",
+    "w": 430,
+    "sw": 415,
+    "cw": 415,
+    "bottomNav": true,
+    "bottomNavVisible": true,
+    "minNavTarget": 69,
+    "tapTargets": 6,
+    "overflow": false
+  },
+  {
+    "name": "intake",
+    "w": 768,
+    "sw": 753,
+    "cw": 753,
+    "bottomNav": true,
+    "bottomNavVisible": false,
+    "minNavTarget": 0,
+    "tapTargets": 5,
+    "overflow": false
+  },
+  {
+    "name": "intake",
+    "w": 1024,
+    "sw": 1009,
+    "cw": 1009,
+    "bottomNav": true,
+    "bottomNavVisible": false,
+    "minNavTarget": 0,
+    "tapTargets": 5,
+    "overflow": false
+  }
+]

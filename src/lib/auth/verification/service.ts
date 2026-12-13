@@ -1,7 +1,9 @@
+import "server-only";
+
 import { logAudit } from "../../ledger";
 import { newId, nowIso, one, queueRun, run, transaction } from "../../db";
 import { provisionStarterWorkspace } from "../../onboarding";
-import { normalizeIndianMobile } from "../phone";
+import { normalizeIndianMobile, normalizePhone } from "../phone";
 import { redeemRecoveryCode } from "../recovery";
 import { consume } from "../throttle";
 import { createSession, type SessionMeta } from "../session-store";
@@ -40,18 +42,37 @@ export type StartFailure =
 export type StartResult = { ok: true; challengeId: string; provider: string; ttlMinutes: number } | StartFailure;
 
 /**
+ * Whether a number already belongs to an account.
+ *
+ * The only proof that matters: `phone_identities` is written when a number has
+ * been verified, so a row means an account exists for it. Read on the server,
+ * from the normalized E.164 value — never from anything the browser asserted.
+ */
+export async function accountExistsForPhone(phoneE164: string): Promise<boolean> {
+  const row = await one<{ user_id: string }>(
+    `SELECT user_id FROM phone_identities WHERE phone_e164 = ?`,
+    [phoneE164],
+  );
+  return Boolean(row);
+}
+
+/**
  * Starts an OTP challenge.
  *
- * Deliberately does not look up whether an account exists. Sign-up and sign-in
- * are the same call, so an attacker cannot learn from this endpoint which
+ * A sign-in code is sent only to a number that already belongs to an account.
+ * An unregistered number gets the same screen, the same expiry and the same
+ * "that code is not correct" answer, but no SMS: the challenge is written with
+ * delivery switched off, so the public response cannot be used to learn which
  * numbers are registered.
  */
 export async function startOtp(input: {
   phone: string;
+  /** Selected region for a number typed without `+`. India is the default. */
+  country?: string | null;
   purpose?: OTPPurpose;
   ip?: string | null;
 }): Promise<StartResult> {
-  const phoneE164 = normalizeIndianMobile(input.phone);
+  const phoneE164 = normalizePhone(input.phone, input.country);
   if (!phoneE164) return { ok: false, reason: "invalid_phone" };
 
   const ip = input.ip ?? "unknown";
@@ -70,13 +91,42 @@ export async function startOtp(input: {
 
   const sender = getSmsSender();
   if (!sender.configured) {
+    // Variable names only, never values: this is the exact diagnosis an
+    // operator needs, and it stays on the server.
+    console.warn(
+      JSON.stringify({ evt: "otp.sms_unavailable", provider: sender.id, missing: sender.missing }),
+    );
     return { ok: false, reason: "sms_unavailable", missing: sender.missing, provider: sender.id };
+  }
+
+  const purpose = input.purpose ?? "signin";
+  // Phone change and recovery are the two flows that legitimately verify a
+  // number that is not an account identifier yet: one is finished by the
+  // signed-in owner, the other because the old SIM is gone. Everything else is
+  // a sign-in, and a sign-in never texts a stranger.
+  const requiresExistingAccount = purpose === "signin" || purpose === "signup";
+
+  if (requiresExistingAccount && !(await accountExistsForPhone(phoneE164))) {
+    const challenge = await createChallenge({
+      phoneE164,
+      purpose,
+      ip: input.ip ?? null,
+      sender,
+      deliver: false,
+    });
+    console.warn(JSON.stringify({ evt: "otp.skipped", reason: "no_account", purpose }));
+    return {
+      ok: true,
+      challengeId: challenge.id,
+      provider: challenge.provider,
+      ttlMinutes: OTP_TTL_MINUTES,
+    };
   }
 
   try {
     const challenge = await createChallenge({
       phoneE164,
-      purpose: input.purpose ?? "signin",
+      purpose,
       ip: input.ip ?? null,
       sender,
     });
@@ -112,17 +162,21 @@ export type SignInResult =
   | { ok: false; reason: "invalid" | "expired" | "locked" | "unverified" | "throttled" };
 
 /**
- * Resolves a verified number to an account, creating one if needed.
+ * Resolves a verified number to an account.
  *
  * The unique index on `phone_identities.phone_e164` is the duplicate-account
  * guard. When two verifications for an unregistered number race, the loser
  * deletes the user it just created and returns the winner's account: exactly one
  * account per number survives.
+ *
+ * `create: false` means an existing account or nothing — the sign-in path uses
+ * it so a verified code can never bring an account into being.
  */
 async function resolveAccount(
   phoneE164: string,
   displayName: string | null,
-): Promise<{ userId: string; isNewAccount: boolean }> {
+  options: { create: boolean },
+): Promise<{ userId: string; isNewAccount: boolean } | null> {
   const existing = await one<{ user_id: string }>(
     `SELECT user_id FROM phone_identities WHERE phone_e164 = ?`,
     [phoneE164],
@@ -134,6 +188,7 @@ async function resolveAccount(
     ]);
     return { userId: existing.user_id, isNewAccount: false };
   }
+  if (!options.create) return null;
 
   const userId = newId();
   const at = nowIso();
@@ -169,7 +224,14 @@ async function issueSignIn(
   displayName: string | null,
   method: "otp" | "truecaller",
 ): Promise<SignInResult> {
-  const { userId, isNewAccount } = await resolveAccount(phoneE164, displayName);
+  // A verified code never creates an account. The challenge was only issued for
+  // a number that already had one, and this is the second gate for the window
+  // between issuing and verifying. Truecaller keeps its existing behaviour.
+  const account = await resolveAccount(phoneE164, displayName, {
+    create: method === "truecaller",
+  });
+  if (!account) return { ok: false, reason: "invalid" };
+  const { userId, isNewAccount } = account;
 
   const membership = await one<{ business_id: string }>(
     `SELECT business_id FROM business_members WHERE user_id = ? ORDER BY created_at, business_id LIMIT 1`,
@@ -209,6 +271,9 @@ export async function completeOtp(input: {
 
   const outcome = await verifyChallenge(input.challengeId, input.code);
   if (!outcome.ok) return { ok: false, reason: outcome.reason };
+  // Only a sign-in challenge mints a session here. A code issued to move or
+  // recover an account is finished by that flow's own confirm action.
+  if (outcome.purpose !== "signin") return { ok: false, reason: "invalid" };
   return issueSignIn(outcome.phoneE164, input.meta ?? {}, null, "otp");
 }
 

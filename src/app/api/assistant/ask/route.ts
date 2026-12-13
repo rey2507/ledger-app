@@ -4,6 +4,7 @@ import { getWorkspace } from "@/lib/auth/context";
 import { getDashboard } from "@/lib/queries/dashboard";
 import { getLocale } from "@/lib/workspace";
 import { outstandingOf } from "@/lib/queries/parties";
+import { businessDate } from "@/lib/timezone";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,8 @@ export async function POST(request: Request) {
   const reply = await answerQuestion(question, {
     businessId: context.business.id,
     locale,
+    today: businessDate(new Date(), context.business.timezone),
+    timeZone: context.business.timezone,
     summary: {
       from: data.from,
       to: data.to,

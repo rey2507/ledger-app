@@ -70,7 +70,6 @@ export default async function ReportsPage({
     <div className="space-y-5">
       <PageHeader
         title={t("report.title")}
-        subtitle={t("report.hint")}
         meta={
           <p className="text-[11.5px] text-ink-faint">
             {t("report.basis", {
@@ -151,10 +150,6 @@ export default async function ReportsPage({
             label: t("report.moneyOut"),
             value: formatMoney(report.paid, locale, { decimals: false }),
             tone: "negative",
-            note: t("report.rangeFrom", {
-              from: formatDate(range.from, locale, "short"),
-              to: formatDate(range.to, locale, "short"),
-            }),
           },
           {
             label: t("report.netCash"),
@@ -174,13 +169,9 @@ export default async function ReportsPage({
         ]}
       />
 
-      <Panel
-        title={t("report.trend")}
-        hint={`${formatDate(range.from, locale, "medium")} – ${formatDate(range.to, locale, "medium")}`}
-        flush
-      >
+      <Panel title={t("report.trend")} flush>
         {report.entries === 0 ? (
-          <EmptyState title={t("report.noActivity")} body={t("tx.noneHint")} />
+          <EmptyState title={t("report.noActivity")} />
         ) : (
           <div className="px-5 py-4">
             <div className="flex items-center gap-4 text-[11px] text-ink-faint">
@@ -227,11 +218,11 @@ export default async function ReportsPage({
         )}
       </Panel>
 
-      <div className="grid gap-5 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-7">
+      <div className="grid gap-5">
+        <div className="min-w-0">
           <Panel title={t("report.byCategory")} flush>
             {report.categories.length === 0 ? (
-              <EmptyState title={t("report.noActivity")} body={t("tx.noneHint")} />
+              <EmptyState title={t("report.noActivity")} />
             ) : (
               <div className="divide-y divide-line">
                 <div className="px-5 py-4">
@@ -311,95 +302,73 @@ export default async function ReportsPage({
           </Panel>
         </div>
 
-        <div className="min-w-0 space-y-5 lg:col-span-5">
+        <div className="min-w-0 space-y-5">
           <Panel title={t("report.byAccount")} flush>
-            <table className="rule-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t("report.account")}</th>
-                  <th scope="col" className="w-[100px] text-end">
-                    {t("account.in")}
-                  </th>
-                  <th scope="col" className="w-[100px] text-end">
-                    {t("account.out")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.accounts.map((account) => (
-                  <tr key={account.id}>
-                    <td>
-                      <Link
-                        href={reportLink(range, { account: account.id })}
-                        className="text-[12.5px] text-ink hover:underline"
-                      >
-                        {account.name}
-                      </Link>
+            <ul className="divide-y divide-line">
+              {report.accounts.map((account) => (
+                <li key={account.id}>
+                  <Link
+                    href={reportLink(range, { account: account.id })}
+                    className="flex items-baseline justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-paper/50 sm:px-5"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-[12.5px] text-ink">{account.name}</span>
                       <span className="mt-0.5 block text-[10.5px] text-ink-faint">
                         {t("report.balance")} {formatMoney(account.balance_minor, locale)}
                       </span>
-                    </td>
-                    <td className="nums text-end text-[12px] text-positive">
-                      {formatMoney(account.inflow_minor, locale, { decimals: false })}
-                    </td>
-                    <td className="nums text-end text-[12px] text-negative">
-                      {formatMoney(account.outflow_minor, locale, { decimals: false })}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </span>
+                    <span className="shrink-0 text-end">
+                      <span className="block nums text-[12px] text-positive">
+                        +{formatMoney(account.inflow_minor, locale, { decimals: false })}
+                      </span>
+                      <span className="block nums text-[12px] text-negative">
+                        −{formatMoney(account.outflow_minor, locale, { decimals: false })}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </Panel>
 
           <Panel title={t("report.byMethod")} flush>
-            <table className="rule-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t("report.method")}</th>
-                  <th scope="col" className="w-[100px] text-end">
-                    {t("account.in")}
-                  </th>
-                  <th scope="col" className="w-[100px] text-end">
-                    {t("account.out")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.methods.map((row) => (
-                  <tr key={row.method}>
-                    <td>
-                      <Link
-                        href={reportLink(range, { method: row.method })}
-                        className="text-[12.5px] text-ink hover:underline"
-                      >
+            <ul className="divide-y divide-line">
+              {report.methods.map((row) => (
+                <li key={row.method}>
+                  <Link
+                    href={reportLink(range, { method: row.method })}
+                    className="flex items-baseline justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-paper/50 sm:px-5"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate text-[12.5px] text-ink">
                         {t(`method.${row.method}` as DictKey)}
-                      </Link>
+                      </span>
                       <span className="mt-0.5 block text-[10.5px] text-ink-faint">
                         {row.entries} {t("dash.entries")}
                       </span>
-                    </td>
-                    <td className="nums text-end text-[12px] text-positive">
-                      {formatMoney(row.inMinor, locale, { decimals: false })}
-                    </td>
-                    <td className="nums text-end text-[12px] text-negative">
-                      {formatMoney(row.outMinor, locale, { decimals: false })}
-                    </td>
-                  </tr>
-                ))}
-                {report.methods.length === 0 && (
-                  <tr>
-                    <td colSpan={3} className="text-[12px] text-ink-faint">
-                      {t("report.noActivity")}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                    </span>
+                    <span className="shrink-0 text-end">
+                      <span className="block nums text-[12px] text-positive">
+                        +{formatMoney(row.inMinor, locale, { decimals: false })}
+                      </span>
+                      <span className="block nums text-[12px] text-negative">
+                        −{formatMoney(row.outMinor, locale, { decimals: false })}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+              {report.methods.length === 0 && (
+                <li className="px-4 py-3 text-[12px] text-ink-faint sm:px-5">
+                  {t("report.noActivity")}
+                </li>
+              )}
+            </ul>
           </Panel>
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5">
         <Panel
           title={t("report.receivables")}
           hint={t("report.asOf", { date: formatDate(today, locale, "medium") })}

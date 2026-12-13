@@ -15,6 +15,8 @@ import {
   recordManualRequestPayment,
   recordStatementLine,
   setDefaultUpiProfile,
+  setDiscoveryConsent,
+  setTrackOnlyDefault,
 } from "@/lib/upi/service";
 
 /**
@@ -60,10 +62,12 @@ export async function createUpiProfileAction(formData: FormData): Promise<void> 
     accountId: text(formData, "accountId"),
     makeDefault: formData.get("makeDefault") === "on",
   });
-  if (!result.ok) failed("/upi", result.reason);
+  const back = text(formData, "returnTo") === "setup" ? "/upi/setup" : "/upi";
+  if (!result.ok) failed(back, result.reason);
 
   revalidatePath("/upi");
-  done("/upi", { saved: "profile" });
+  revalidatePath("/upi/setup");
+  done(back, { saved: "profile" });
 }
 
 export async function setDefaultUpiProfileAction(formData: FormData): Promise<void> {
@@ -79,6 +83,38 @@ export async function setDefaultUpiProfileAction(formData: FormData): Promise<vo
 
   revalidatePath("/upi");
   done("/upi", { saved: "default" });
+}
+
+export async function setTrackOnlyDefaultAction(formData: FormData): Promise<void> {
+  const context = await authorize("business:write");
+  if (!context) failed("/upi", "forbidden");
+
+  const result = await setTrackOnlyDefault({
+    businessId: context.business.id,
+    actor: context.user.id,
+    defaultOnly: formData.get("defaultOnly") === "on",
+  });
+  if (!result.ok) failed("/upi", result.reason);
+
+  revalidatePath("/upi");
+  revalidatePath("/upi/setup");
+  done("/upi", { saved: "tracking" });
+}
+
+export async function setDiscoveryConsentAction(formData: FormData): Promise<void> {
+  const context = await authorize("business:write");
+  if (!context) failed("/upi/setup", "forbidden");
+
+  const result = await setDiscoveryConsent({
+    businessId: context.business.id,
+    actor: context.user.id,
+    consent: formData.get("consent") === "on",
+  });
+  if (!result.ok) failed("/upi/setup", result.reason);
+
+  revalidatePath("/upi/setup");
+  revalidatePath("/upi");
+  done("/upi/setup", { saved: result.consent ? "consent" : "consentWithdrawn" });
 }
 
 export async function addPartyUpiAction(formData: FormData): Promise<void> {

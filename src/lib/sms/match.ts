@@ -12,6 +12,8 @@
  *      from counting the same money twice.
  */
 
+import "server-only";
+
 import { all, one } from "../db";
 import { listOpenItems } from "../queries/outstanding";
 import type { ParsedSms } from "./parse";

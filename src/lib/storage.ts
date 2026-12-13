@@ -1,3 +1,5 @@
+import "server-only";
+
 import path from "node:path";
 import { uploadRoot as configuredUploadRoot } from "./config/paths";
 
@@ -109,6 +111,34 @@ export function isSafeBusinessId(businessId: string): boolean {
 export function businessUploadDir(businessId: string, cwd: string = process.cwd()): string {
   if (!isSafeBusinessId(businessId)) throw new Error("unsafe business id for upload path");
   return path.join(uploadRoot(cwd), businessId);
+}
+
+/**
+ * Support screenshots live below the owning business, in their own namespace.
+ * Evidence and support files never share a directory, so a future evidence
+ * route cannot reach a screenshot by guessing a name.
+ */
+export const SUPPORT_SCREENSHOT_NAMESPACE = "support-reports";
+
+export function supportScreenshotDir(businessId: string, cwd: string = process.cwd()): string {
+  return path.join(businessUploadDir(businessId, cwd), SUPPORT_SCREENSHOT_NAMESPACE);
+}
+
+/** Resolves a generated support screenshot name inside its business namespace. */
+export function resolveSupportScreenshotFile(
+  businessId: string,
+  storedName: string,
+  cwd: string = process.cwd(),
+): string | null {
+  if (!isSafeBusinessId(businessId)) return null;
+  if (!STORED_NAME.test(storedName)) return null;
+
+  const base = supportScreenshotDir(businessId, cwd);
+  const target = path.resolve(base, storedName);
+  const relative = path.relative(base, target);
+  if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) return null;
+  if (relative.includes(path.sep)) return null;
+  return target;
 }
 
 /**

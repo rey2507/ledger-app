@@ -1,4 +1,12 @@
+import "server-only";
+
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./credential-policy";
+
+/** Kept for callers and tooling that ask this module for the policy bounds. */
+export { PASSWORD_MAX_LENGTH as MAX_PASSWORD_LENGTH, PASSWORD_MIN_LENGTH as MIN_PASSWORD_LENGTH };
+export { validatePassword } from "./credential-policy";
+export type { PasswordProblem } from "./credential-policy";
 
 /**
  * Password storage.
@@ -13,8 +21,6 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 const PARAMS = { N: 16384, r: 8, p: 1 } as const;
 const KEY_LENGTH = 64;
 const PREFIX = "scrypt";
-
-export const MIN_PASSWORD_LENGTH = 10;
 
 export function hashPassword(password: string): string {
   const salt = randomBytes(16);
@@ -66,13 +72,21 @@ export function verifyPassword(password: string, stored: string | null | undefin
 }
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+const SYMBOLS = "!@#$%^&*?";
 
-/** A high-entropy password for the first account, which nobody chose. */
+/**
+ * A high-entropy password for the first account, which nobody chose.
+ *
+ * One position is a symbol, so a generated credential also meets the policy a
+ * person would have to meet when they choose a new one.
+ */
 export function generatePassword(length = 20): string {
-  const bytes = randomBytes(length);
+  const bytes = randomBytes(length + 1);
   let out = "";
   for (let index = 0; index < length; index += 1) {
     out += ALPHABET[bytes[index] % ALPHABET.length];
   }
-  return out;
+  const position = bytes[length] % length;
+  const symbol = SYMBOLS[bytes[0] % SYMBOLS.length];
+  return `${out.slice(0, position)}${symbol}${out.slice(position + 1)}`;
 }

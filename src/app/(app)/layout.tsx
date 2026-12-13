@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
+import { AudioUnlock } from "@/components/audio-unlock";
 import { AppChrome } from "@/components/chrome";
 import { requireWorkspace } from "@/lib/auth/context";
 import { needsWelcome } from "@/lib/onboarding";
-import { getLocale, getTheme } from "@/lib/workspace";
+import { getLocale, getSound, getTheme } from "@/lib/workspace";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   // Unauthenticated visitors never reach a page below this layout.
@@ -12,6 +13,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (await needsWelcome(context.user.id)) redirect("/welcome");
   const locale = await getLocale();
   const theme = await getTheme();
+  const sound = await getSound();
 
   return (
     <AppChrome
@@ -23,6 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       theme={theme}
     >
       {children}
+      {sound && <AudioUnlock />}
     </AppChrome>
   );
 }

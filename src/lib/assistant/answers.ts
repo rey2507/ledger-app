@@ -1,7 +1,10 @@
+import "server-only";
+
 import { getTranslator, type Locale } from "../i18n";
 import { formatMoney } from "../money";
 import { one } from "../db";
 import { resolveParty } from "../parties/resolve";
+import { extractCandidates } from "../intake/extract";
 
 /**
  * Assistant answers.
@@ -45,7 +48,12 @@ export interface AssistantContext {
   businessId: string;
   locale: Locale;
   summary: AssistantAnswerSummary;
+  /** Business-local today, for reading a sentence as an entry. */
+  today?: string;
+  timeZone?: string;
 }
+
+const RECORD_INTENT = /^(?:record|add|log|enter|note|create)\b/i;
 
 interface PartyEvidence {
   total: number;
@@ -135,6 +143,32 @@ export async function answerQuestion(
 
   if (/(hello|hi\b|namaste|नमस्ते)/.test(text)) {
     return { text: t("assistant.answer.greeting") };
+  }
+
+  // A sentence that asks to record something becomes a prepared draft, not an
+  // answer. The assistant never posts it: the person confirms on the review
+  // screen, where every extracted fact and its evidence is visible.
+  if (RECORD_INTENT.test(question.trim()) && /\d/.test(text)) {
+    const candidates = extractCandidates(question, {
+      today: context.today ?? new Date().toISOString().slice(0, 10),
+      timeZone: context.timeZone,
+    });
+    const usable = candidates.find(
+      (candidate) => candidate.amountMinor !== null && !candidate.personal,
+    );
+    if (!usable) {
+      return {
+        text: t("assistant.answer.prepareNone"),
+        action: { href: "/transactions/new", label: t("form.newTitle") },
+      };
+    }
+    return {
+      text: t("assistant.answer.prepare"),
+      action: {
+        href: `/intake?text=${encodeURIComponent(question.trim().slice(0, 400))}`,
+        label: t("assistant.answer.prepareAction"),
+      },
+    };
   }
 
   // Profit is answered before any name is extracted, so "my profit" is never

@@ -1,14 +1,25 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef, useState } from "react";
+import type { CountryCode } from "libphonenumber-js";
 import { startPhoneAction, type FormState } from "@/lib/actions/phone-auth";
+import { parsePhone } from "@/lib/auth/phone";
+import { CountryPicker } from "@/components/country-picker";
 import { getTranslator } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
 
 const INITIAL: FormState = { status: "idle" };
+type Validation = "" | "required" | "invalid";
 
-function messageFor(state: FormState, t: ReturnType<typeof getTranslator>): string {
+function messageFor(
+  state: FormState,
+  validation: Validation,
+  t: ReturnType<typeof getTranslator>,
+): string {
+  if (validation === "required") return t("auth.phoneRequired");
+  if (validation === "invalid") return t("auth.phoneInvalid");
   if (state.status !== "error") return "";
+  if (state.message === "invalid_phone") return t("auth.phoneInvalid");
   if (state.message === "throttled") {
     return t("auth.throttled", { seconds: state.retryAfterSeconds ?? 60 });
   }
@@ -19,31 +30,84 @@ function messageFor(state: FormState, t: ReturnType<typeof getTranslator>): stri
 export function PhoneForm({ locale, next }: { locale: Locale; next: string }) {
   const t = getTranslator(locale);
   const [state, formAction, pending] = useActionState(startPhoneAction, INITIAL);
-  const message = messageFor(state, t);
+  const [country, setCountry] = useState<CountryCode>("IN");
+  const [phone, setPhone] = useState("");
+  const [validation, setValidation] = useState<Validation>("");
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const message = messageFor(state, validation, t);
+  const phoneError =
+    Boolean(validation) || (state.status === "error" && state.message === "invalid_phone");
+
+  function changePhone(nextPhone: string) {
+    setPhone(nextPhone);
+    setValidation("");
+    const trimmed = nextPhone.trim();
+    if (trimmed.startsWith("+")) {
+      const parsed = parsePhone(trimmed);
+      if (parsed?.country) setCountry(parsed.country);
+    }
+  }
+
+  function changeCountry(nextCountry: CountryCode) {
+    // Keep the number, not the old dialling code. A pasted +91 value becomes
+    // its national digits before it is read under the new country's rules.
+    if (phone.trim().startsWith("+")) {
+      const parsed = parsePhone(phone, country);
+      if (parsed) setPhone(parsed.nationalNumber);
+    }
+    setCountry(nextCountry);
+    setValidation("");
+  }
+
+  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    if (!phone.trim()) {
+      event.preventDefault();
+      setValidation("required");
+      requestAnimationFrame(() => phoneRef.current?.focus());
+      return;
+    }
+    if (!parsePhone(phone, country)) {
+      event.preventDefault();
+      setValidation("invalid");
+      requestAnimationFrame(() => phoneRef.current?.focus());
+    }
+  }
 
   return (
-    <form action={formAction} className="mt-5 space-y-4">
+    <form action={formAction} onSubmit={onSubmit} noValidate className="mt-5 space-y-4">
       <input type="hidden" name="next" value={next} />
+      <input type="hidden" name="country" value={country} />
       <div>
         <label htmlFor="phone" className="label">
           {t("auth.phoneLabel")}
+          <span aria-hidden="true" className="ml-0.5 text-negative">
+            *
+          </span>
+          <span className="sr-only"> {t("form.required")}</span>
         </label>
         <div className="flex items-stretch gap-2">
-          <span className="grid h-12 shrink-0 place-items-center rounded-field border border-line bg-paper px-3 text-[15px] text-ink-soft">
-            +91
-          </span>
+          <CountryPicker locale={locale} value={country} onChange={changeCountry} />
           <input
+            ref={phoneRef}
             id="phone"
             name="phone"
             type="tel"
-            inputMode="numeric"
-            autoComplete="tel-national"
+            inputMode="tel"
+            autoComplete="tel"
             enterKeyHint="go"
             required
+            aria-required="true"
+            aria-invalid={phoneError || undefined}
+            aria-describedby={phoneError ? "phone-hint phone-error" : "phone-hint"}
             autoFocus
-            placeholder="98765 43210"
-            aria-describedby="phone-hint"
-            className="field h-12 flex-1 text-[17px] tracking-wide"
+            maxLength={24}
+            value={phone}
+            onChange={(event) => changePhone(event.target.value)}
+            onBlur={() => {
+              if (phone.trim() && !parsePhone(phone, country)) setValidation("invalid");
+            }}
+            placeholder={t("auth.phonePlaceholder")}
+            className="field h-12 min-w-0 flex-1 text-[17px] tracking-wide"
           />
         </div>
         <p id="phone-hint" className="mt-1.5 text-[11.5px] leading-relaxed text-ink-faint">
@@ -53,6 +117,7 @@ export function PhoneForm({ locale, next }: { locale: Locale; next: string }) {
 
       {message && (
         <p
+          id={phoneError ? "phone-error" : undefined}
           role="alert"
           className="rounded-field border border-negative/20 bg-negative-soft px-3 py-2 text-[12px] leading-relaxed text-negative"
         >

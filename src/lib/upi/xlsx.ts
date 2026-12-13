@@ -6,79 +6,9 @@
  * string table. Formulas are not evaluated (the cached value is used), styles
  * are ignored, and nothing is written back.
  *
- * Inflation uses the platform's `DecompressionStream` (workerd and Node both
- * provide it) and falls back to `node:zlib` only where that is missing.
+ * The archive itself is read by the shared ZIP reader in `lib/files/zip.ts`.
  */
-
-const SIG_EOCD = 0x06054b50;
-const SIG_CENTRAL = 0x02014b50;
-const SIG_LOCAL = 0x04034b50;
-
-interface ZipEntry {
-  name: string;
-  method: number;
-  compressedSize: number;
-  localOffset: number;
-}
-
-function archiveEntries(bytes: Uint8Array): ZipEntry[] {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let eocd = -1;
-  const lowest = Math.max(0, bytes.length - 22 - 0xffff);
-  for (let offset = bytes.length - 22; offset >= lowest; offset -= 1) {
-    if (view.getUint32(offset, true) === SIG_EOCD) {
-      eocd = offset;
-      break;
-    }
-  }
-  if (eocd < 0) throw new Error("not an xlsx archive");
-
-  const count = view.getUint16(eocd + 10, true);
-  let offset = view.getUint32(eocd + 16, true);
-  const entries: ZipEntry[] = [];
-  const decoder = new TextDecoder();
-
-  for (let index = 0; index < count; index += 1) {
-    if (offset + 46 > bytes.length || view.getUint32(offset, true) !== SIG_CENTRAL) break;
-    const method = view.getUint16(offset + 10, true);
-    const compressedSize = view.getUint32(offset + 20, true);
-    const nameLength = view.getUint16(offset + 28, true);
-    const extraLength = view.getUint16(offset + 30, true);
-    const commentLength = view.getUint16(offset + 32, true);
-    const localOffset = view.getUint32(offset + 42, true);
-    const name = decoder.decode(bytes.subarray(offset + 46, offset + 46 + nameLength));
-    entries.push({ name, method, compressedSize, localOffset });
-    offset += 46 + nameLength + extraLength + commentLength;
-  }
-  return entries;
-}
-
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
-  if (typeof DecompressionStream === "function") {
-    const buffer = data.buffer.slice(
-      data.byteOffset,
-      data.byteOffset + data.byteLength,
-    ) as ArrayBuffer;
-    const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
-  }
-  const loader = typeof process === "undefined" ? undefined : process.getBuiltinModule;
-  const zlib = loader?.("node:zlib") as { inflateRawSync?: (input: Uint8Array) => Uint8Array } | undefined;
-  if (!zlib?.inflateRawSync) throw new Error("this runtime cannot inflate an xlsx archive");
-  return new Uint8Array(zlib.inflateRawSync(data));
-}
-
-async function entryBytes(bytes: Uint8Array, entry: ZipEntry): Promise<Uint8Array> {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint32(entry.localOffset, true) !== SIG_LOCAL) {
-    throw new Error("invalid xlsx entry");
-  }
-  const nameLength = view.getUint16(entry.localOffset + 26, true);
-  const extraLength = view.getUint16(entry.localOffset + 28, true);
-  const start = entry.localOffset + 30 + nameLength + extraLength;
-  const data = bytes.subarray(start, start + entry.compressedSize);
-  return entry.method === 0 ? data : inflateRaw(data);
-}
+import { readZipEntries } from "../files/zip";
 
 function decodeXml(value: string): string {
   return value
@@ -158,22 +88,19 @@ function sheetRows(xml: string, shared: string[]): string[][] {
 
 /** Reads the first worksheet of an .xlsx file as rows of strings. */
 export async function readXlsxRows(bytes: Uint8Array): Promise<string[][]> {
-  const entries = archiveEntries(bytes);
+  const entries = await readZipEntries(bytes);
   const byName = new Map(entries.map((entry) => [entry.name, entry]));
 
-  const sheetEntries = entries
+  const sheets = entries
     .filter((entry) => /^xl\/worksheets\/sheet\d+\.xml$/.test(entry.name))
     .sort((a, b) => {
       const number = (name: string) => Number(/sheet(\d+)\.xml$/.exec(name)?.[1] ?? 0);
       return number(a.name) - number(b.name);
     });
-  if (sheetEntries.length === 0) throw new Error("this workbook has no worksheet");
+  if (sheets.length === 0) throw new Error("this workbook has no worksheet");
 
-  const sheet = await entryBytes(bytes, sheetEntries[0]);
   const stringsEntry = byName.get("xl/sharedStrings.xml");
-  const strings = stringsEntry
-    ? sharedStrings(new TextDecoder().decode(await entryBytes(bytes, stringsEntry)))
-    : [];
+  const strings = stringsEntry ? sharedStrings(new TextDecoder().decode(stringsEntry.bytes)) : [];
 
-  return sheetRows(new TextDecoder().decode(sheet), strings);
+  return sheetRows(new TextDecoder().decode(sheets[0].bytes), strings);
 }

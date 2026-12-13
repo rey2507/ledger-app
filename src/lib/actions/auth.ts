@@ -11,17 +11,28 @@ import {
 } from "@/lib/auth/context";
 import { clearedSessionCookieSettings, sessionCookieSettings } from "@/lib/auth/cookie";
 import { safeNextPath } from "@/lib/auth/safe-path";
+import { validateEmail, validatePassword, type PasswordProblem } from "@/lib/auth/credential-policy";
 import { SESSION_COOKIE, deleteSessionByToken } from "@/lib/auth/session-store";
 
 export interface LoginState {
   status: "idle" | "error";
-  message?: "invalid" | "locked" | "no_workspace";
+  message?:
+    | "invalid"
+    | "locked"
+    | "no_workspace"
+    | "email_required"
+    | "email_too_long"
+    | "email_invalid";
 }
 
 export type PasswordState =
   | { status: "idle" }
   | { status: "ok" }
-  | { status: "error"; message: "invalid" | "weak" | "same" | "mismatch" | "locked" | "unauthenticated" };
+  | {
+      status: "error";
+      message: "invalid" | "weak" | "same" | "mismatch" | "locked" | "unauthenticated";
+      problem?: PasswordProblem;
+    };
 
 function requestMeta(headerBag: Awaited<ReturnType<typeof headers>>) {
   return {
@@ -36,6 +47,14 @@ export async function loginAction(
 ): Promise<LoginState> {
   const email = String(formData.get("email") ?? "");
   const password = String(formData.get("password") ?? "");
+
+  // Syntax is checked here as well as in the form, so a direct request cannot
+  // skip it. The reason is about shape only; it never says whether an account
+  // exists.
+  const emailCheck = validateEmail(email);
+  if (!emailCheck.ok) {
+    return { status: "error", message: emailCheck.reason };
+  }
   // Only same-site paths, so a crafted ?next= cannot bounce the user off-site.
   const next = safeNextPath(String(formData.get("next") ?? "/"));
 
@@ -47,7 +66,7 @@ export async function loginAction(
   const presented = store.get(SESSION_COOKIE)?.value;
   if (presented) deleteSessionByToken(presented);
 
-  const result = await signInWithPassword(email, password, requestMeta(headerBag));
+  const result = await signInWithPassword(emailCheck.email, password, requestMeta(headerBag));
 
   if (!result.ok) {
     return { status: "error", message: result.reason };
@@ -86,11 +105,17 @@ export async function changePasswordAction(
 
   if (nextPassword !== confirmPassword) return { status: "error", message: "mismatch" };
 
+  // Repeated on the server; the form runs the identical rule before sending.
+  const policy = validatePassword(nextPassword);
+  if (!policy.ok) {
+    return { status: "error", message: "weak", problem: policy.reason };
+  }
+
   const headerBag = await headers();
   const result = await changeOwnPassword(currentPassword, nextPassword, requestMeta(headerBag));
 
   if (!result.ok) {
-    return { status: "error", message: result.reason };
+    return { status: "error", message: result.reason, problem: result.problem };
   }
 
   const store = await cookies();

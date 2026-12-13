@@ -9,6 +9,8 @@
  *   local HTTP test runs and is ignored outside production.
  * - Path=/: the whole application is authenticated.
  */
+import "server-only";
+
 export const SESSION_COOKIE_NAME = "khata_session";
 
 export interface SessionCookieEnv {

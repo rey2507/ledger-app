@@ -2,8 +2,7 @@
 
 import { useActionState } from "react";
 import { skipWelcomeAction, welcomeAction, type FormState } from "@/lib/actions/phone-auth";
-import { getTranslator } from "@/lib/i18n";
-import { LOCALES, LOCALE_META, type Locale } from "@/lib/i18n/config";
+import { getTranslator, type Locale } from "@/lib/i18n";
 
 const INITIAL: FormState = { status: "idle" };
 
@@ -52,11 +51,21 @@ export function WelcomeForm({
           />
         </div>
 
-        <div>
-          <label htmlFor="businessType" className="label">
+        {/* The language question is asked once, on the language step that
+            follows this screen. Asking again here would be the same question
+            twice, so this form leaves the language and the optional business
+            type to that step and to Settings. */}
+        <details className="rounded-field border border-line bg-paper/40 px-3 py-2">
+          <summary className="cursor-pointer text-[12px] font-medium text-ink-soft">
             {t("welcome.businessType")}
-          </label>
-          <select id="businessType" name="businessType" defaultValue="" className="field h-12 text-[15px]">
+          </summary>
+          <select
+            id="businessType"
+            name="businessType"
+            defaultValue=""
+            aria-label={t("welcome.businessType")}
+            className="field mt-2 h-11 text-[14px]"
+          >
             <option value="">{t("welcome.type.skip")}</option>
             <option value="retail">{t("welcome.type.retail")}</option>
             <option value="wholesale">{t("welcome.type.wholesale")}</option>
@@ -65,20 +74,7 @@ export function WelcomeForm({
             <option value="food">{t("welcome.type.food")}</option>
             <option value="other">{t("welcome.type.other")}</option>
           </select>
-        </div>
-
-        <div>
-          <label htmlFor="locale" className="label">
-            {t("welcome.language")}
-          </label>
-          <select id="locale" name="locale" defaultValue={locale} className="field h-12 text-[15px]">
-            {LOCALES.map((code) => (
-              <option key={code} value={code}>
-                {LOCALE_META[code].native}
-              </option>
-            ))}
-          </select>
-        </div>
+        </details>
 
         {state.status === "error" && (
           <p role="alert" className="rounded-field border border-negative/20 bg-negative-soft px-3 py-2 text-[12px] text-negative">

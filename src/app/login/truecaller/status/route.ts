@@ -74,6 +74,9 @@ export async function GET(request: Request): Promise<Response> {
         flowInvoked: snapshot.flowInvoked,
         failure: snapshot.failure,
         ref: snapshot.ref,
+        // Only while choosing: an index and a mask per verified number, never
+        // the number itself. The answer goes back through /login/truecaller/choose.
+        choices: snapshot.choices,
       },
       { headers: { "cache-control": "no-store" } },
     );

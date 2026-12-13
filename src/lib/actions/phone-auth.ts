@@ -95,11 +95,18 @@ async function setSessionToken(token: string, expiresAt: string): Promise<void> 
   store.set(SESSION_COOKIE, token, sessionCookieSettings(new Date(expiresAt)));
 }
 
-/** Step 1 → step 2. The challenge id is opaque, not a credential. */
+/**
+ * Step 1 → step 2. The challenge id is opaque, not a credential.
+ *
+ * Purpose `signin` is explicit: the service sends a code only when that number
+ * already belongs to an account, and answers identically when it does not.
+ */
 export async function startPhoneAction(_previous: FormState, formData: FormData): Promise<FormState> {
   const headerBag = await headers();
   const result = await startOtp({
     phone: String(formData.get("phone") ?? ""),
+    country: String(formData.get("country") ?? "IN"),
+    purpose: "signin",
     ip: requestMeta(headerBag).ip,
   });
   if (!result.ok) return failureFromStart(result);
@@ -167,7 +174,9 @@ export async function welcomeAction(_previous: FormState, formData: FormData): P
     (await cookies()).set(LOCALE_COOKIE, locale, { path: "/", maxAge: 31_536_000, sameSite: "lax" });
   }
   revalidatePath("/", "layout");
-  redirect("/");
+  // The language step follows the welcome screen. It is a separate page so a
+  // person can take it in after reading what the business details are for.
+  redirect("/onboarding/languages");
 }
 
 export async function skipWelcomeAction(): Promise<void> {
@@ -183,7 +192,7 @@ export async function skipWelcomeAction(): Promise<void> {
       {},
     );
   }
-  redirect("/");
+  redirect("/onboarding/languages");
 }
 
 // ---------------------------------------------------------------------------

@@ -1,5 +1,10 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import { resolveOriginPolicy } from "./src/lib/security/origins";
+import {
+  EVIDENCE_CONTENT_SECURITY_POLICY,
+  securityHeaders,
+} from "./src/lib/security/headers";
 
 /**
  * Server actions are authenticated with a SameSite=Lax session cookie, and every
@@ -34,6 +39,40 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "6mb",
     },
   },
+  // Response-header policy for every route, API included. The policy itself
+  // lives in src/lib/security/headers.ts so it is unit-tested; production locks
+  // framing down, development keeps the preview panel's iframe working.
+  async headers() {
+    const application = securityHeaders({ nodeEnv: process.env.NODE_ENV });
+    // Next applies configured headers after the route has produced its response,
+    // and a later rule replaces an earlier one for the same name. The evidence
+    // endpoint therefore needs its own, stricter rule — listed last — or the
+    // application policy would overwrite the sandbox on an inline PDF.
+    const evidence = application.map((header) =>
+      header.key === "Content-Security-Policy"
+        ? { ...header, value: EVIDENCE_CONTENT_SECURITY_POLICY }
+        : header,
+    );
+    return [
+      { source: "/:path*", headers: application },
+      { source: "/api/attachments/:path*", headers: evidence },
+    ];
+  },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  org: "reyyan-shuja",
+  project: "ledger-app",
+
+  // Uploads source maps only when a build has SENTRY_AUTH_TOKEN. Without one
+  // the build must still pass, so a missing token is a warning, not a failure.
+  silent: !process.env.CI,
+  widenClientFileUpload: true,
+  errorHandler: (error) => {
+    console.warn("[sentry] build step skipped:", error.message);
+  },
+
+  // Browser events go through `/monitoring` (see `tunnel` in
+  // src/instrumentation-client.ts and src/app/monitoring/route.ts) because the
+  // Content-Security-Policy allows same-origin requests only.
+});

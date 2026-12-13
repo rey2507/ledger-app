@@ -1,7 +1,11 @@
 # Truecaller one-tap on mobile web — protocol, implementation and status
 
-**Status: implemented to Truecaller's documented protocol; not yet exercised
-against Truecaller's production service.**
+**Status: implemented to Truecaller's documented protocol and exercised by real
+approvals on a physical Android device (4–5 December 2026).** The deep link, the
+`flow_invoked` handshake, the callback, Truecaller's profile API and the browser
+reconciliation all work end to end against the live service. The one thing that
+has never completed is a phone list this code could read — the third failure,
+diagnosed from reference `f17b9287d69a`, is in §2.5.
 
 The browser side (deep link, platform gating, polling, fallback) and the server
 side (callback, profile fetch, replay/single-use state machine, session
@@ -154,7 +158,9 @@ it fully would require a callback signature Truecaller does not offer.
 | Profile fetch with Bearer token + host allowlist | `truecaller.ts` (`fetchTruecallerProfile`) | Implemented |
 | Scheme-less `endpoint` normalised before validation | `truecaller.ts` (`truecallerEndpoint`) | Implemented (§2.2) |
 | Structured stage failure codes (`callback.*`, `profile.*`) | `truecaller.ts` (`TruecallerFailureCode`) | Implemented (§2.2) |
-| Exactly one verified Indian number required | `verifiedPhoneFromProfile` | Implemented |
+| Exactly one verified Indian number required | `verifiedPhoneFromProfile` (discriminated result) | Implemented (§2.4) |
+| Ambiguous profile: the person chooses, masked | `POST /login/truecaller/choose` | Implemented (§2.4) |
+| Request reference written at creation | `truecaller_request_state.request_ref` | Implemented (§2.4) |
 | Replay guard (`access_token_hash UNIQUE`) | `truecaller_requests` + conditional update | Implemented |
 | 10-minute expiry, state machine | `truecaller_requests.status` | Implemented |
 | Browser binding (HttpOnly `khata_tc`, SHA-256 stored) | start + status routes | Implemented |
@@ -243,7 +249,9 @@ Fix, and the diagnostics that make the next failure legible:
   codes are `callback.payload_invalid`, `callback.unknown_request`,
   `callback.expired`, `callback.missing_token`, `callback.endpoint_untrusted`,
   `callback.token_replayed`, `callback.not_pending`, `profile.unreachable`,
-  `profile.http_<status>`, `profile.malformed`, `profile.no_usable_phone`.
+  `profile.http_<status>`, `profile.malformed`, `profile.phones_missing`,
+  `profile.phones_not_strings`, `profile.phones_non_indian`,
+  `profile.phones_ambiguous`.
   `nonceHash` is a truncated SHA-256 of a 192-bit random nonce; no token, phone
   number, partner key or profile field is ever logged or returned to the browser;
 - `flow_rejected` is accepted as an alias of `user_rejected` (seen in older
@@ -258,6 +266,42 @@ callback can answer inside Truecaller's 3-second budget (observed ~1.5 s for a
 401 against the real API, capped at 2.5 s). A slower profile API will show up as
 `profile.unreachable` rather than as a mystery failure, and the user falls back to
 OTP either way.
+
+### 2.4 Ambiguous profiles, and the reference that finds a request
+
+`verifiedPhoneFromProfile` no longer collapses four unrelated problems into one
+opaque `null`. It returns a discriminated result whose failure names the cause and
+carries three integers — entries listed, entries that were strings, distinct Indian
+mobiles:
+
+| Code | Meaning | Who can fix it |
+| --- | --- | --- |
+| `profile.phones_missing` | no `phoneNumbers` array, or an empty one | partner scope / API version |
+| `profile.phones_not_strings` | entries exist but nothing in them reads as a number (not a string, not a known field of an object, not a JSON number) | API version / payload change |
+| `profile.phones_non_indian` | strings exist but none is a usable Indian mobile | nothing; this number cannot be served here |
+| `profile.phones_ambiguous` | two or more distinct Indian mobiles | the person, once — see below |
+
+`profile.no_usable_phone` is no longer written. Rows created earlier may still carry
+it and it still classifies as `verification`. Log lines carry the counts
+(`{"evt":"truecaller.failure","code":…,"ref":…,"counts":{…}}`) and never a number,
+a profile body or a token.
+
+When a profile is ambiguous the request is **not** failed and nothing is chosen
+automatically: it stays `exchanging` and the bound browser is shown each verified
+number as a mask (`+91 ••••• 43210`). To answer, the browser posts the selected
+index and the number the person typed to `POST /login/truecaller/choose`, which
+requires the same `khata_tc` binding cookie and a same-origin request, and allows
+three attempts per request. The server keeps only a salted SHA-256 per candidate,
+never the numbers, so the typed number is what proves the choice — which is also why
+the step asks for it. A match promotes the request to `verified`; the ordinary poll
+then issues the session through the same single-use claim, so the choice itself can
+never mint a session. A mismatch changes nothing, the digests are cleared as soon as
+the request is resolved or expires, and OTP remains available throughout.
+
+Every request also writes its 12-character reference (`SHA-256(nonce)[0..12]`) to
+`truecaller_request_state.request_ref` at creation, indexed. Support can look up a
+quoted reference such as `e5186caa94b0` with one read instead of hashing every
+stored nonce. Rows created before schema v9 have no stored reference.
 
 Verified on the preview deployment after the fix (4 December 2026): the
 documented scheme-less payload spends ~0.8 s inside the callback because it
@@ -345,6 +389,71 @@ token reaches Truecaller's real profile API and is refused there (401). It canno
 prove that a real approval yields a number — only a physical Android device with
 the Truecaller app, on a domain matching the partner key, can do that.
 
+### 2.5 Root cause of the third real-device failure — 5 December 2026
+
+Reference `f17b9287d69a`, a real approval on a physical Android device, resolved
+in one indexed read to:
+
+```text
+status          failed
+failureCode     profile.phones_not_strings
+createdAt       2026-12-05T10:13:15.749Z
+flowInvoked     true      # the consent sheet really opened
+callbackReceived true     # the token really arrived
+profileRequested true     # Truecaller's profile API really answered
+completedAt     2026-12-05T10:13:18.876Z   # 3.1 s after creation
+```
+
+So nothing about the integration, the partner key, the callback URL or the token
+was wrong: Truecaller returned a **profile**, and the profile's `phoneNumbers`
+was a list whose entries were not strings. `verifiedPhoneFromProfile` only read
+`typeof entry === "string"`, so it discarded every entry and refused the whole
+attempt — the same shape of mistake as §2.2, one layer further in.
+
+Truecaller's mobile-web sample shows `{"phoneNumbers":["919999999999"]}`, which is
+why the string form was the only one read. The rest of Truecaller's own material
+publishes the same number as an object: the mobile SDK profile has `phoneNumber`
+plus `countryCode`, and the drop-call verification endpoint returns exactly that
+pair. A partner profile can therefore arrive in either form, and the code now
+reads both.
+
+What changed, in two parts:
+
+1. **The parser reads the forms the API actually uses.** A string entry is taken
+   as written; a JSON number is the same digits in another encoding (< 2^53, so
+   exact); a one-level array is flattened; an object is read through a named
+   field list (`phoneNumber`, `phone_number`, `number`, `phone`, `msisdn`,
+   `e164`, `nationalNumber`, `national_number`, `value`). Only when an object has
+   none of those fields is a value taken because it already satisfies the
+   unchanged Indian mobile rule, so a city, a name or a zip code cannot become a
+   phone number. Everything else is unchanged: exactly one distinct Indian mobile
+   is required, two or more is still a question for the person (§2.4), and
+   `phones_not_strings` now means “entries exist but nothing in them is a
+   readable number”.
+2. **A refusal records the shape of the list.** `failure_reason` names the stage
+   but cannot describe a payload, and this failure was only diagnosable because
+   the reference existed. Schema v10 adds `truecaller_diagnostics`: three counts,
+   the JSON type of each entry, and the field names an object entry used —
+   written beside the request for refused profiles only, in the same transaction
+   domain, deleted with the request. No number, no value, no profile body. The
+   next payload change is therefore one support reference away instead of
+   another guessed fix.
+
+How the reference was read (and how the next one is): `GET
+/api/support/truecaller?ref=<12 hex>` with `Authorization: Bearer
+<KHATA_DIAG_TOKEN>`. It is a single read of `idx_truecaller_state_ref`; without
+the token, or with a wrong one, the route answers 404 exactly as an undeployed
+one would, so production — which has no such token — exposes nothing. The answer
+is the state machine, its timestamps, boolean stage flags and (for a refused
+profile) the shape above. Never a phone number, nonce, cookie hash, token hash,
+salt, digest or profile body.
+
+**What is still unproven.** This fix has not yet carried a real profile to a
+session. The local suites prove the parser reads each form and that a refusal
+stores and returns its shape; only another approval on the device can prove which
+form a live profile uses — and if it is a third form, `profileShape` will now say
+so in one line.
+
 ---
 
 ## 3. Configuration
@@ -354,6 +463,7 @@ the Truecaller app, on a domain matching the partner key, can do that.
 | `TRUECALLER_PARTNER_KEY` | for one-tap | The Web app key. Its presence is the only switch; unset ⇒ no button. |
 | `TRUECALLER_PARTNER_NAME` | optional | Name shown on the consent sheet (default `Ledger App`). |
 | `TRUECALLER_PRIVACY_URL`, `TRUECALLER_TERMS_URL` | optional | Links on the consent sheet. |
+| `KHATA_DIAG_TOKEN` | optional, support only | Arms `GET /api/support/truecaller?ref=…`. Unset ⇒ the route is a 404. Never set in production. |
 
 Registered callback URL (must match exactly):
 
@@ -368,7 +478,7 @@ is validated against `*.truecaller.com`.
 
 ## 4. Test evidence
 
-### Automated (local production build, `qa/truecaller-flow.cjs`) — 42/42
+### Automated (local production build, `qa/truecaller-flow.cjs`) — 82/82
 
 Run against the real route handlers on `next start` with a locally generated
 dummy key (never a real credential), against a disposable copy of the ledger so
@@ -398,7 +508,18 @@ no test account reaches the working database:
 - an oversized callback body (with a truthful and with no `content-length`) is
   answered 200 and the request stays `pending` — nothing is parsed;
 - the callback response carries no `Set-Cookie` at all;
-- a burst of polls from one address is answered 429.
+- a burst of polls from one address is answered 429;
+- the support lookup answers 404 without a token and with a wrong token, 400 for
+  a malformed reference, `found:false` for one this deployment never issued, and
+  the state of a live one;
+- a refused profile's shape comes back as three integers, entry types and field
+  names only, with an unsafe field name dropped and no ten-digit run anywhere in
+  the answer.
+
+`qa/truecaller-units.mjs` — 82/82 — additionally covers the list forms: string,
+JSON number, object with `phoneNumber`/`number`, a differently-cased field, a
+one-level nested array or object, an unknown field whose value is valid, an
+unknown or nested field whose value is not, and the shape reported for each.
 
 The "verified" precondition in that harness is seeded directly into the database.
 That tests Ledger App's state machine; it is **not** a truecaller verification and is

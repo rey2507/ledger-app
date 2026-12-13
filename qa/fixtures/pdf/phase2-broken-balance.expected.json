@@ -1,0 +1,13 @@
+{
+  "bank": "Synthetic Bank B",
+  "account": "XX5678",
+  "file": "phase2-broken-balance.pdf",
+  "verified": true,
+  "openingBalance": "20,000.00",
+  "closingBalance": "22,500.00",
+  "rows": [
+    { "date": "02/04/2026", "direction": "credit", "amount": "5,000.00", "balance": "25,000.00", "reference": "SAL001", "narration": "SALARY CREDIT" },
+    { "date": "03/04/2026", "direction": "debit", "amount": "1,500.00", "balance": "23,000.00", "reference": "N555", "narration": "RENT PAYMENT" },
+    { "date": "04/04/2026", "direction": "debit", "amount": "500.00", "balance": "22,500.00", "reference": null, "narration": "ATM WDL" }
+  ]
+}

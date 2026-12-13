@@ -20,9 +20,16 @@ export async function PartyList({
 }) {
   const t = getTranslator(locale);
   const parties = await listParties(businessId, kind, search);
-  const totals = await partyTotals(businessId, kind);
+  // The totals are computed from the rows above, not from a second read of the
+  // same table.
+  const totals = partyTotals(parties, kind);
   const basePath = kind === "customer" ? "/customers" : "/suppliers";
   const isCustomer = kind === "customer";
+  const labelRole: Record<string, string> = {
+    distributor: t("party.chipDistributor"),
+    stockist: t("party.chipStockist"),
+    other: t("party.chipOther"),
+  };
 
   return (
     <div className="space-y-5">
@@ -30,14 +37,20 @@ export async function PartyList({
         title={t(isCustomer ? "party.customers" : "party.suppliers")}
         subtitle={t(isCustomer ? "party.customersHint" : "party.suppliersHint")}
         actions={
-          <PartyDialog
-            kind={kind}
-            locale={locale}
-            trigger={{
-              label: t(isCustomer ? "party.newCustomer" : "party.newSupplier"),
-              variant: "primary",
-            }}
-          />
+          <>
+            <Link href={isCustomer ? "/suppliers" : "/customers"} className="btn-secondary">
+              <Icon name={isCustomer ? "suppliers" : "customers"} className="size-4" />
+              {t(isCustomer ? "party.suppliers" : "party.customers")}
+            </Link>
+            <PartyDialog
+              kind={kind}
+              locale={locale}
+              trigger={{
+                label: t(isCustomer ? "party.newCustomer" : "party.newSupplier"),
+                variant: "primary",
+              }}
+            />
+          </>
         }
       />
 
@@ -53,15 +66,16 @@ export async function PartyList({
             value: formatMoney(totals.advances, locale, { decimals: false }),
           },
           {
-            label: t("party.count", { n: totals.count }),
+            label: t("party.people"),
             value: String(totals.count),
           },
           {
             label: t("party.settled"),
             value: String(
-              parties.filter((party) => outstandingOf(party) === 0 && advanceOf(party) === 0).length,
+              parties.filter(
+                (party) => outstandingOf(party, kind) === 0 && advanceOf(party, kind) === 0,
+              ).length,
             ),
-            note: t("dash.recordedNote"),
           },
         ]}
       />
@@ -112,89 +126,84 @@ export async function PartyList({
             }
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="rule-table min-w-[520px]">
-              <thead>
-                <tr>
-                  <th scope="col">{t("party.name")}</th>
-                  <th scope="col" className="hidden sm:table-cell">
-                    {t("party.phone")}
-                  </th>
-                  <th scope="col" className="w-[150px] text-end">
-                    {t("party.outstanding")}
-                  </th>
-                  <th scope="col" className="hidden w-[100px] text-end md:table-cell">
-                    {t("report.entries")}
-                  </th>
-                  <th scope="col" className="hidden w-[130px] lg:table-cell">
-                    {t("tx.column.date")}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {parties.map((party) => {
-                  const outstanding = outstandingOf(party);
-                  const advance = advanceOf(party);
-                  return (
-                    <tr key={party.id} className="relative">
-                      <td>
-                        <div className="flex items-center gap-2.5">
-                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sunken text-[10.5px] font-semibold text-ink-soft">
-                            {initials(party.name)}
-                          </span>
-                          <div className="min-w-0">
-                            <Link
-                              href={`${basePath}/${party.id}`}
-                              className="block truncate text-[13.5px] font-medium text-ink after:absolute after:inset-0 after:content-['']"
-                            >
-                              {party.name}
-                            </Link>
-                            {party.gstin && (
-                              <span className="mt-0.5 block truncate font-mono text-[10px] text-ink-faint">
-                                {party.gstin}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="hidden text-[12.5px] text-ink-soft sm:table-cell">
-                        {party.phone ?? "—"}
-                      </td>
-                      <td className="text-end">
-                        {outstanding > 0 ? (
-                          <span
-                            className={cn(
-                              "nums text-[13px] font-medium",
-                              isCustomer ? "text-positive" : "text-negative",
-                            )}
-                          >
-                            {formatMoney(outstanding, locale)}
-                          </span>
-                        ) : advance > 0 ? (
-                          <span className="nums text-[13px] text-accent-ink">
-                            {formatMoney(advance, locale)}
-                          </span>
-                        ) : (
-                          <span className="text-[12px] text-ink-faint">{t("party.settled")}</span>
+          <ul className="divide-y divide-line">
+            {parties.map((party) => {
+              const outstanding = outstandingOf(party, kind);
+              const advance = advanceOf(party, kind);
+              const extraRoles = party.roles.filter(
+                (role) => role !== "customer" && role !== "supplier",
+              );
+              return (
+                <li key={party.id}>
+                  <Link
+                    href={`${basePath}/${party.id}`}
+                    className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-paper/50 active:bg-paper/70 sm:px-5"
+                  >
+                    <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-[11px] font-semibold text-ink-soft">
+                      {initials(party.name)}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13.5px] font-medium leading-snug text-ink">
+                        {party.name}
+                      </p>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10.5px] text-ink-faint">
+                        <span className={cn("truncate", !party.city && "italic")}>
+                          {party.city ?? t("party.notKnown")}
+                        </span>
+                        {party.phone && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="nums">{party.phone}</span>
+                          </>
                         )}
-                        {advance > 0 && outstanding > 0 && (
-                          <span className="mt-0.5 block text-[10.5px] text-accent-ink">
-                            {t("party.advance")}
+                        {extraRoles.map((role) => (
+                          <span key={role} className="rounded-full border border-line px-1.5 py-[0.5px]">
+                            {labelRole[role] ?? role}
                           </span>
-                        )}
-                      </td>
-                      <td className="hidden text-end nums text-[12.5px] text-ink-soft md:table-cell">
-                        {party.entries}
-                      </td>
-                      <td className="hidden text-[12px] text-ink-faint lg:table-cell">
-                        {party.last_activity ? formatDate(party.last_activity, locale) : "—"}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        ))}
+                      </p>
+                      <p className="mt-0.5 truncate text-[10.5px] text-ink-faint">
+                        {party.gstin ?? "—"}
+                        <span aria-hidden="true"> · </span>
+                        {t("report.entries")} {party.entries}
+                        {party.last_activity ? (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            {formatDate(party.last_activity, locale)}
+                          </>
+                        ) : null}
+                      </p>
+                    </div>
+
+                    <div className="shrink-0 text-end">
+                      {outstanding > 0 ? (
+                        <p
+                          className={cn(
+                            "nums whitespace-nowrap text-[13.5px] font-medium",
+                            isCustomer ? "text-positive" : "text-negative",
+                          )}
+                        >
+                          {formatMoney(outstanding, locale)}
+                        </p>
+                      ) : advance > 0 ? (
+                        <p className="nums whitespace-nowrap text-[13.5px] font-medium text-accent-ink">
+                          {formatMoney(advance, locale)}
+                        </p>
+                      ) : (
+                        <p className="text-[12px] text-ink-faint">{t("party.settled")}</p>
+                      )}
+                      {advance > 0 && outstanding > 0 && (
+                        <p className="mt-0.5 whitespace-nowrap text-[10.5px] text-accent-ink">
+                          {t("party.advance")}
+                        </p>
+                      )}
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </Panel>
     </div>

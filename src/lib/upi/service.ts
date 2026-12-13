@@ -14,6 +14,8 @@
  * attached as authoritative evidence by `recordReconciledEvidence`.
  */
 
+import "server-only";
+
 import { all, newId, nowIso, one, run, transaction } from "../db";
 import { insertAudit } from "../db/events";
 import { createTransaction } from "../ledger";
@@ -21,6 +23,13 @@ import { minorToInput } from "../money";
 import { allocatePayment, listOpenItems, type OpenItem } from "../queries/outstanding";
 import { recordReconciledEvidence } from "../verification";
 import { findSmsTransactionForStatement, markSmsEventReconciled } from "../sms/reconcile";
+import {
+  claimSmsEvent,
+  findLinkedSmsTransaction,
+  findPendingSmsForStatementLine,
+  linkPendingSmsEvent,
+  releaseSmsEventClaim,
+} from "../sms/dedup";
 import { DEFAULT_TIMEZONE, businessDate } from "../timezone";
 import { suggestMatches } from "./matching";
 import {
@@ -83,6 +92,166 @@ export async function getDefaultUpiProfile(businessId: string): Promise<UpiProfi
      ORDER BY is_default DESC, created_at ASC LIMIT 1`,
     [businessId],
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Tracking scope and discovery consent                                       */
+/* -------------------------------------------------------------------------- */
+
+export interface UpiTrackingSettings {
+  default_only: number;
+  discovery_consent_at: string | null;
+  updated_at: string | null;
+}
+
+const DEFAULT_TRACKING: UpiTrackingSettings = {
+  default_only: 0,
+  discovery_consent_at: null,
+  updated_at: null,
+};
+
+/** A display preference for new workspaces: follow every saved ID. */
+export async function getUpiTrackingSettings(businessId: string): Promise<UpiTrackingSettings> {
+  const row = await one<UpiTrackingSettings>(
+    `SELECT default_only, discovery_consent_at, updated_at
+     FROM upi_tracking_settings WHERE business_id = ?`,
+    [businessId],
+  );
+  return row ?? DEFAULT_TRACKING;
+}
+
+/**
+ * Turns "track only my default UPI ID" on or off.
+ *
+ * Enabling it does not delete or deactivate anything: the other IDs stay on
+ * record as references and can be made default at any time. The setting is
+ * enforced where requests are created, not merely shown.
+ */
+export async function setTrackOnlyDefault(input: {
+  businessId: string;
+  actor: string;
+  defaultOnly: boolean;
+}): Promise<Result<{ defaultOnly: boolean }>> {
+  const at = nowIso();
+  await run(
+    `INSERT INTO upi_tracking_settings (business_id, default_only, updated_at, updated_by)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT (business_id) DO UPDATE SET
+       default_only = excluded.default_only,
+       updated_at = excluded.updated_at,
+       updated_by = excluded.updated_by`,
+    [input.businessId, input.defaultOnly ? 1 : 0, at, input.actor],
+  );
+  await insertAudit(
+    input.businessId,
+    "upi_tracking",
+    input.businessId,
+    input.defaultOnly ? "default_only_enabled" : "default_only_disabled",
+    input.actor,
+    input.defaultOnly
+      ? "Only the default UPI ID is tracked"
+      : "Every saved UPI ID is tracked",
+    { defaultOnly: input.defaultOnly },
+  );
+  return { ok: true, defaultOnly: input.defaultOnly };
+}
+
+/**
+ * Records or withdraws permission to read the merchant's own imported statements.
+ *
+ * Timestamped rather than a boolean so the audit trail can answer "when was this
+ * allowed?" and so withdrawing consent is visible as a later fact.
+ */
+export async function setDiscoveryConsent(input: {
+  businessId: string;
+  actor: string;
+  consent: boolean;
+}): Promise<Result<{ consent: boolean }>> {
+  const at = nowIso();
+  await run(
+    `INSERT INTO upi_tracking_settings (business_id, default_only, discovery_consent_at, updated_at, updated_by)
+     VALUES (?, 0, ?, ?, ?)
+     ON CONFLICT (business_id) DO UPDATE SET
+       discovery_consent_at = excluded.discovery_consent_at,
+       updated_at = excluded.updated_at,
+       updated_by = excluded.updated_by`,
+    [input.businessId, input.consent ? at : null, at, input.actor],
+  );
+  await insertAudit(
+    input.businessId,
+    "upi_discovery",
+    input.businessId,
+    input.consent ? "consent_granted" : "consent_withdrawn",
+    input.actor,
+    input.consent
+      ? "Allowed UPI discovery from imported statements"
+      : "Withdrew UPI discovery consent",
+    { consent: input.consent },
+  );
+  return { ok: true, consent: input.consent };
+}
+
+export interface UpiDiscoveryCandidate {
+  upiId: string;
+  seenIn: number;
+  lastSeen: string | null;
+  /** The only sources that may produce a candidate. */
+  source: "statement";
+}
+
+export interface UpiDiscoveryResult {
+  consented: boolean;
+  candidates: UpiDiscoveryCandidate[];
+  /** How many statement lines were considered, so the screen can say so. */
+  scannedLines: number;
+}
+
+/**
+ * Suggests UPI IDs already present in the merchant's own imported statements.
+ *
+ * Nothing is read until consent exists. The result is labelled as observed, not
+ * as owned: a statement line names the counterparty, so the merchant decides
+ * which of these is actually theirs.
+ */
+export async function discoverUpiCandidates(businessId: string): Promise<UpiDiscoveryResult> {
+  const settings = await getUpiTrackingSettings(businessId);
+  if (!settings.discovery_consent_at) {
+    return { consented: false, candidates: [], scannedLines: 0 };
+  }
+
+  const rows = await all<{ upi_id: string; seen_in: number; last_seen: string | null }>(
+    `SELECT counterparty_vpa AS upi_id, COUNT(*) AS seen_in, MAX(value_date) AS last_seen
+     FROM statement_lines
+     WHERE business_id = ? AND counterparty_vpa IS NOT NULL AND counterparty_vpa <> ''
+     GROUP BY counterparty_vpa
+     ORDER BY seen_in DESC, last_seen DESC
+     LIMIT 40`,
+    [businessId],
+  );
+  const scannedLines = rows.reduce((sum, row) => sum + Number(row.seen_in), 0);
+
+  const saved = new Set(
+    (
+      await all<{ upi_id: string }>(
+        `SELECT upi_id FROM upi_profiles WHERE business_id = ?`,
+        [businessId],
+      )
+    ).map((row) => row.upi_id),
+  );
+
+  const candidates: UpiDiscoveryCandidate[] = [];
+  for (const row of rows) {
+    const checked = normaliseVpa(row.upi_id);
+    if (!checked.ok || saved.has(checked.vpa)) continue;
+    candidates.push({
+      upiId: checked.vpa,
+      seenIn: Number(row.seen_in),
+      lastSeen: row.last_seen,
+      source: "statement",
+    });
+  }
+
+  return { consented: true, candidates: candidates.slice(0, 12), scannedLines };
 }
 
 export async function createUpiProfile(input: {
@@ -443,12 +612,19 @@ export async function createPaymentRequest(input: {
   const note = input.note?.trim() ?? "";
   if (note.length > 500) return { ok: false, reason: "notesTooLong" };
 
-  const profile = await one<{ id: string }>(
-    `SELECT id FROM upi_profiles
+  const profile = await one<{ id: string; is_default: number }>(
+    `SELECT id, is_default FROM upi_profiles
      WHERE id = ? AND business_id = ? AND is_active = 1`,
     [input.upiProfileId, input.businessId],
   );
   if (!profile) return { ok: false, reason: "profileRequired" };
+
+  // "Track only my default UPI ID" is enforced here, not just displayed: a
+  // request cannot be issued against an ID the person asked us not to track.
+  const tracking = await getUpiTrackingSettings(input.businessId);
+  if (Number(tracking.default_only) === 1 && Number(profile.is_default) !== 1) {
+    return { ok: false, reason: "profileNotTracked" };
+  }
 
   let partyId = input.partyId?.trim() || null;
   if (partyId) {
@@ -1296,13 +1472,59 @@ export async function recordStatementLine(input: {
   // If this payment was already detected by the Android SMS companion, the
   // statement must confirm that entry rather than post a second one. The SMS
   // entry keeps its number and gains authoritative statement evidence.
-  const seenBySms = await findSmsTransactionForStatement({
+  let seenBySms = await findSmsTransactionForStatement({
     businessId: input.businessId,
     amountMinor: line.amount_minor,
     direction: line.direction,
     reference: line.upi_reference || line.bank_reference,
     valueDate: line.value_date,
   });
+
+  // A message still waiting for review is invisible to that search: it has no
+  // entry yet. Find it, and claim it so its own confirmation cannot post at the
+  // same moment. The statement becomes the only writer, and the message is
+  // linked to the entry below so it can never post a second one.
+  let pendingSmsEventId: string | null = null;
+  if (!seenBySms) {
+    const pending = await findPendingSmsForStatementLine({
+      businessId: input.businessId,
+      amountMinor: line.amount_minor,
+      direction: line.direction,
+      reference: line.upi_reference || line.bank_reference,
+      valueDate: line.value_date,
+    });
+    if (pending) {
+      if (await claimSmsEvent({ businessId: input.businessId, eventId: pending.eventId })) {
+        // A confirmation may have finished between the search and the claim.
+        const linked = await findLinkedSmsTransaction({
+          businessId: input.businessId,
+          eventId: pending.eventId,
+        });
+        if (linked) {
+          await releaseSmsEventClaim({ businessId: input.businessId, eventId: pending.eventId });
+          seenBySms = linked;
+        } else {
+          pendingSmsEventId = pending.eventId;
+        }
+      } else {
+        // Another confirmation holds the claim. Reuse its entry if it has one;
+        // otherwise refuse rather than post the same money twice.
+        const linked = await findLinkedSmsTransaction({
+          businessId: input.businessId,
+          eventId: pending.eventId,
+        });
+        if (!linked) return { ok: false, reason: "smsPostingInProgress" };
+        seenBySms = linked;
+      }
+    }
+  }
+
+  const releasePendingSms = async () => {
+    if (pendingSmsEventId) {
+      await releaseSmsEventClaim({ businessId: input.businessId, eventId: pendingSmsEventId });
+    }
+  };
+
   if (seenBySms) {
     const evidence = await recordReconciledEvidence({
       businessId: input.businessId,
@@ -1389,7 +1611,10 @@ export async function recordStatementLine(input: {
     },
     { businessId: input.businessId, actor: input.actor, timeZone: input.timeZone },
   );
-  if (!created.ok) return { ok: false, reason: "generic" };
+  if (!created.ok) {
+    await releasePendingSms();
+    return { ok: false, reason: "generic" };
+  }
 
   const evidence = await recordReconciledEvidence({
     businessId: input.businessId,
@@ -1401,7 +1626,10 @@ export async function recordStatementLine(input: {
     actor: input.actor,
     note: `Imported line ${line.line_no} of ${statement.filename}`,
   });
-  if (!evidence.ok) return { ok: false, reason: `reconcile_${evidence.reason}` };
+  if (!evidence.ok) {
+    await releasePendingSms();
+    return { ok: false, reason: `reconcile_${evidence.reason}` };
+  }
 
   const warnings: string[] = [];
   if (requestId) {
@@ -1436,6 +1664,19 @@ export async function recordStatementLine(input: {
     confidence: "confirmed",
     reason: "Recorded from an imported statement line",
   });
+
+  // The message that described this payment is now linked to the entry, so a
+  // later confirmation returns this entry instead of posting another one.
+  if (pendingSmsEventId) {
+    await linkPendingSmsEvent({
+      businessId: input.businessId,
+      actor: input.actor,
+      eventId: pendingSmsEventId,
+      transactionId: created.id,
+      statementLineId: line.id,
+    });
+    await releasePendingSms();
+  }
 
   if (input.learnUpiId !== false && line.counterparty_vpa) {
     await rememberPartyUpi({
@@ -1564,6 +1805,26 @@ export async function reconcileStatementLine(input: {
     confidence: "confirmed",
     reason: `Reconciled to existing entry ${tx.ref}`,
   });
+
+  // A message waiting for review describes the same payment. Link it to this
+  // entry so confirming it later cannot post a second one. No claim is needed:
+  // nothing is posted here.
+  const pendingSms = await findPendingSmsForStatementLine({
+    businessId: input.businessId,
+    amountMinor: line.amount_minor,
+    direction: line.direction,
+    reference: line.upi_reference || line.bank_reference,
+    valueDate: line.value_date,
+  });
+  if (pendingSms) {
+    await linkPendingSmsEvent({
+      businessId: input.businessId,
+      actor: input.actor,
+      eventId: pendingSms.eventId,
+      transactionId: tx.id,
+      statementLineId: line.id,
+    });
+  }
 
   await insertAudit(
     input.businessId,

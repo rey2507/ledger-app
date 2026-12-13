@@ -1,3 +1,5 @@
+import "server-only";
+
 import { newId, nowIso, one, run } from "../db";
 import { hashCode } from "./verification/otp";
 

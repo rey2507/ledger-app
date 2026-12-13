@@ -11,8 +11,20 @@ import {
 } from "@/lib/domain";
 import { getTranslator, type DictKey } from "@/lib/i18n";
 import { parseAmount } from "@/lib/money";
-import { accountOptions, categoryOptions, partyOptions } from "@/lib/queries/form-options";
-import { listTransactions, type TxFilters } from "@/lib/queries/transactions";
+import {
+  accountOptionsQuery,
+  categoryOptionsQuery,
+  partyOptionsQuery,
+  type AccountOption,
+  type CategoryOption,
+  type PartyOption,
+} from "@/lib/queries/form-options";
+import {
+  transactionsPageFromRows,
+  transactionsQueries,
+  type TxFilters,
+} from "@/lib/queries/transactions";
+import { readQueries } from "@/lib/db";
 import { getLocale } from "@/lib/workspace";
 import { requireWorkspace } from "@/lib/auth/context";
 
@@ -49,13 +61,24 @@ export default async function TransactionsPage({
     pageSize: 25,
   };
 
-  const result = await listTransactions(business.id, filters);
-  const accounts = await accountOptions(business.id);
-  const parties = await partyOptions(business.id);
-  const categories = await categoryOptions(business.id);
-  const hasFilters = Boolean(
-    filters.q ||
-      filters.from ||
+  // The page rows, the count and the three filter lists in one database
+  // request. Everything here is independent; none of it uses another's result.
+  const queries = transactionsQueries(business.id, filters);
+  const data = await readQueries({
+    total: queries.total,
+    pageRows: queries.rows,
+    accounts: accountOptionsQuery(business.id),
+    parties: partyOptionsQuery(business.id),
+    categories: categoryOptionsQuery(business.id),
+  });
+  const result = transactionsPageFromRows(filters, data.total[0], data.pageRows);
+  const accounts = data.accounts as unknown as AccountOption[];
+  const parties = data.parties as unknown as PartyOption[];
+  const categories = data.categories as unknown as CategoryOption[];
+  // A search is not a reason to unfold the advanced panel: it is opened by a
+  // filter the person actually chose there.
+  const advancedFilters = Boolean(
+    filters.from ||
       filters.to ||
       filters.type ||
       filters.method ||
@@ -67,6 +90,7 @@ export default async function TransactionsPage({
       filters.minMinor ||
       filters.maxMinor,
   );
+  const hasFilters = Boolean(filters.q) || advancedFilters;
 
   const pageHref = (page: number) => {
     const next = new URLSearchParams();
@@ -85,7 +109,6 @@ export default async function TransactionsPage({
     <div className="space-y-4 sm:space-y-5">
       <PageHeader
         title={t("tx.title")}
-        subtitle={t("tx.showing", { n: result.total })}
         actions={
           <Link href="/transactions/new" className="btn-primary h-10 sm:h-9">
             <Icon name="plus" className="size-4" />
@@ -94,25 +117,11 @@ export default async function TransactionsPage({
         }
       />
 
+      {/* The search field lives once, in the header. Kept here as a hidden field
+          so applying a filter does not drop the text the person already typed. */}
       <form method="get" action="/transactions" className="panel px-3 py-3 sm:px-4">
-        <div className="relative">
-          <label htmlFor="q" className="sr-only">
-            {t("tx.searchPlaceholder")}
-          </label>
-          <Icon
-            name="search"
-            className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint"
-          />
-          <input
-            id="q"
-            name="q"
-            defaultValue={filters.q}
-            placeholder={t("tx.searchPlaceholder")}
-            className="field h-10 ps-9 sm:h-9"
-          />
-        </div>
-
-        <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        {filters.q && <input type="hidden" name="q" defaultValue={filters.q} />}
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           <div className="col-span-2 sm:col-span-1">
             <label htmlFor="type" className="label">
               {t("tx.column.type")}
@@ -164,7 +173,7 @@ export default async function TransactionsPage({
           </div>
         </div>
 
-        <details className="mt-3 border-t border-line pt-3" open={hasFilters}>
+        <details className="mt-3 border-t border-line pt-3" open={advancedFilters}>
           <summary className="flex min-h-[36px] cursor-pointer list-none items-center gap-1.5 text-[12px] font-medium text-ink-soft [&::-webkit-details-marker]:hidden">
             <Icon name="settings" className="size-3.5" />
             {t("action.filters")}
@@ -284,11 +293,18 @@ export default async function TransactionsPage({
         {result.rows.length === 0 ? (
           <EmptyState
             title={t("tx.none")}
-            body={t("tx.noneHint")}
+            body={hasFilters ? t("tx.noneHint") : t("dash.emptyBody")}
             action={
-              <Link href="/transactions" className="btn-secondary">
-                {t("tx.clearFilters")}
-              </Link>
+              hasFilters ? (
+                <Link href="/transactions" className="btn-secondary">
+                  {t("tx.clearFilters")}
+                </Link>
+              ) : (
+                <Link href="/transactions/new" className="btn-primary">
+                  <Icon name="plus" className="size-4" />
+                  {t("action.addEntry")}
+                </Link>
+              )
             }
           />
         ) : (

@@ -25,6 +25,22 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#f3f5f0",
     theme_color: "#f3f5f0",
     prefer_related_applications: false,
+    // Android's share sheet can send a payment link, a QR image, a PDF invoice or
+    // a receipt straight to Ledger. The POST is read by /share, which authenticates
+    // the session first; a share never posts a transaction on its own.
+    share_target: {
+      action: "/share/receive",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: {
+        title: "title",
+        text: "text",
+        url: "url",
+        files: [
+          { name: "shared", accept: ["image/*", "application/pdf", "text/plain"] },
+        ],
+      },
+    },
     icons: [
       {
         src: "/icons/icon-192.png",

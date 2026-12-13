@@ -632,7 +632,6 @@ async function unauthenticatedTests() {
   const anonymous = makeClient();
 
   const protectedPages = [
-    "/",
     "/transactions",
     "/customers",
     "/suppliers",
@@ -640,6 +639,7 @@ async function unauthenticatedTests() {
     "/reports",
     "/settings",
     "/transactions/new",
+    "/support/report",
   ];
 
   for (const page of protectedPages) {
@@ -651,6 +651,18 @@ async function unauthenticatedTests() {
       `${response.status} → ${response.location}`,
     );
   }
+
+  // `/` is the public front door: a signed-out visitor sees the landing page,
+  // not a redirect and not a workspace. Signing in stays a separate choice.
+  const landing = await anonymous.request("/");
+  check(
+    "anonymous / shows the public landing page, not the workspace",
+    landing.status === 200 &&
+      landing.body.includes("Your books, in order.") &&
+      landing.body.includes('href="/login"') &&
+      !landing.body.includes("Kaveri"),
+    `status ${landing.status}`,
+  );
 
   const summary = await anonymous.request("/api/assistant/summary");
   check("anonymous assistant snapshot is 401", summary.status === 401, `status ${summary.status}`);
@@ -724,17 +736,66 @@ async function loginTests() {
 async function crossTenantHttpTests(client, context) {
   const { secondTxId } = context;
 
-  const foreignTx = await client.request(`/transactions/${secondTxId}`);
-  check("another business's transaction page is 404", foreignTx.status === 404, `status ${foreignTx.status}`);
+  /*
+   * A not-found page is streamed under this app's loading boundaries: Next.js
+   * sends 200 and places NEXT_HTTP_ERROR_FALLBACK;404 in the streamed body. A
+   * build without that boundary still answers with a plain 404. Both mean the
+   * same thing, and neither may carry another business's data.
+   */
+  const noForeignPage = async (path, label, foreignMarkers) => {
+    const response = await client.request(path);
+    const streamedNotFound =
+      response.status === 200 && response.body.includes("NEXT_HTTP_ERROR_FALLBACK;404");
+    check(
+      `${label} is a not-found page`,
+      response.status === 404 || streamedNotFound,
+      `status ${response.status}${streamedNotFound ? ", streamed 404" : ""}`,
+    );
+    const leaked = foreignMarkers.filter((marker) => response.body.includes(marker));
+    check(
+      `${label} shows no other business's data`,
+      leaked.length === 0,
+      leaked.length ? `found ${leaked.join(", ")}` : "no foreign markers",
+    );
+  };
 
-  const foreignParty = await client.request("/customers/b-cus-1");
-  check("another business's customer page is 404", foreignParty.status === 404, `status ${foreignParty.status}`);
+  await noForeignPage(`/transactions/${secondTxId}`, "another business's transaction page", [
+    "Second Traders",
+    "Second Customer",
+    "Second business receipt",
+  ]);
+  await noForeignPage("/customers/b-cus-1", "another business's customer page", [
+    "Second Traders",
+    "Second Customer",
+    "90000 00001",
+  ]);
+  await noForeignPage("/accounts/b-acc-cash", "another business's account page", [
+    "Second Traders",
+    "Cash box",
+    "Second cash",
+  ]);
+  await noForeignPage(`/transactions/${newId()}`, "a guessed transaction id", [
+    "Second Traders",
+    "Second Customer",
+  ]);
 
-  const foreignAccount = await client.request("/accounts/b-acc-cash");
-  check("another business's account page is 404", foreignAccount.status === 404, `status ${foreignAccount.status}`);
-
-  const guessed = await client.request(`/transactions/${newId()}`);
-  check("a guessed transaction id is 404", guessed.status === 404, `status ${guessed.status}`);
+  // The same urls without a session must go to the sign-in page, not show a
+  // not-found page. This keeps a stranger from learning which ids exist.
+  const anonymous = makeClient();
+  for (const path of [
+    `/transactions/${secondTxId}`,
+    "/customers/b-cus-1",
+    "/accounts/b-acc-cash",
+    `/transactions/${newId()}`,
+  ]) {
+    const response = await anonymous.request(path);
+    check(
+      `anonymous ${path} is redirected to /login`,
+      [302, 303, 307, 308].includes(response.status) &&
+        (response.location || "").includes("/login"),
+      `${response.status} → ${response.location}`,
+    );
+  }
 
   const summary = await client.request("/api/assistant/summary");
   check(
@@ -854,9 +915,19 @@ async function expiredSessionTest() {
 
   const home = await client.request("/");
   check(
-    "an expired session cannot open the workspace",
-    [302, 303, 307, 308].includes(home.status) && (home.location || "").includes("/login"),
-    `${home.status} → ${home.location}`,
+    "an expired session lands on the public page, not the workspace",
+    home.status === 200 &&
+      home.body.includes("Your books, in order.") &&
+      !home.body.includes("Kaveri"),
+    `${home.status}`,
+  );
+
+  const workspace = await client.request("/settings");
+  check(
+    "an expired session cannot open a workspace page",
+    [302, 303, 307, 308].includes(workspace.status) &&
+      (workspace.location || "").includes("/login"),
+    `${workspace.status} → ${workspace.location}`,
   );
 
   const api = await client.request("/api/assistant/summary");

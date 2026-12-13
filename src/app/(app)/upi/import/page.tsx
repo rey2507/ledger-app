@@ -130,8 +130,8 @@ export default async function UpiImportPage({
         </p>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-5">
+      <div className="grid gap-5">
+        <div className="min-w-0">
           <Panel title={t("upi.import.uploadTitle")} hint={t("upi.import.uploadHint")}>
             {canWrite ? (
               <form action={importStatementAction} className="space-y-3" encType="multipart/form-data">
@@ -202,7 +202,7 @@ export default async function UpiImportPage({
           </Panel>
         </div>
 
-        <div className="min-w-0 lg:col-span-7">
+        <div className="min-w-0">
           <Panel
             title={t("upi.import.linesTitle")}
             hint={t("upi.import.linesHint")}

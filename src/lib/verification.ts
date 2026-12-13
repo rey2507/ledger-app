@@ -1,4 +1,6 @@
-import { all, newId, nowIso, one, run, transaction, type SqlParam } from "./db";
+import "server-only";
+
+import { all, newId, nowIso, one, run, transaction, type ReadQuery, type SqlParam } from "./db";
 import { insertAudit, insertVerificationEvent } from "./db/events";
 import {
   VERIFIED_STATUSES,
@@ -319,9 +321,43 @@ export interface TrustBreakdown {
   failed: { count: number; valueMinor: number };
 }
 
+/**
+ * The evidence query on its own, so a screen can send it in the same database
+ * batch as its other reads instead of waiting for its own round trip.
+ */
+export function trustBreakdownQuery(businessId: string, from?: string, to?: string): ReadQuery {
+  const range = from && to ? "AND t.business_date BETWEEN ? AND ?" : "";
+  const params: SqlParam[] = [businessId, ...(from && to ? [from, to] : [])];
+  return {
+    params,
+    sql: `SELECT
+        COALESCE(SUM(CASE WHEN t.verification_authority = 'authoritative' AND t.verification_status IN ('matched','successful') THEN 1 ELSE 0 END), 0) AS auth_count,
+        COALESCE(SUM(CASE WHEN t.verification_authority = 'authoritative' AND t.verification_status IN ('matched','successful') THEN t.amount_minor ELSE 0 END), 0) AS auth_value,
+        COALESCE(SUM(CASE WHEN t.verification_status IN ('pending','needs_review','unmatched') OR t.verification_authority IN ('declared','documentary') THEN 1 ELSE 0 END), 0) AS declared_count,
+        COALESCE(SUM(CASE WHEN t.verification_status IN ('pending','needs_review','unmatched') OR t.verification_authority IN ('declared','documentary') THEN t.amount_minor ELSE 0 END), 0) AS declared_value,
+        COALESCE(SUM(CASE WHEN t.verification_status IN ('failed','refunded') THEN 1 ELSE 0 END), 0) AS failed_count,
+        COALESCE(SUM(CASE WHEN t.verification_status IN ('failed','refunded') THEN t.amount_minor ELSE 0 END), 0) AS failed_value,
+        COALESCE(SUM(CASE WHEN t.verification_status = 'unverified' AND t.verification_authority = 'none' THEN 1 ELSE 0 END), 0) AS unverified_count,
+        COALESCE(SUM(CASE WHEN t.verification_status = 'unverified' AND t.verification_authority = 'none' THEN t.amount_minor ELSE 0 END), 0) AS unverified_value
+       FROM transactions t
+       WHERE t.business_id = ? AND t.status <> 'draft' ${range}`,
+  };
+}
+
+/** Turns the one aggregate row into the same breakdown `trustBreakdown()` returns. */
+export function trustBreakdownFromRow(row: Record<string, unknown> | undefined): TrustBreakdown {
+  const value = (key: string) => Number(row?.[key] ?? 0);
+  return {
+    authoritative: { count: value("auth_count"), valueMinor: value("auth_value") },
+    declared: { count: value("declared_count"), valueMinor: value("declared_value") },
+    unverified: { count: value("unverified_count"), valueMinor: value("unverified_value") },
+    failed: { count: value("failed_count"), valueMinor: value("failed_value") },
+  };
+}
+
 /** What the evidence actually supports, for a period of business dates. */
 export async function trustBreakdown(businessId: string, from?: string, to?: string): Promise<TrustBreakdown> {
-  const range = from && to ? "AND t.business_date BETWEEN ? AND ?" : "";
+  const fromClause = from && to ? "AND t.business_date BETWEEN ? AND ?" : "";
   const params: SqlParam[] = [businessId, ...(from && to ? [from, to] : [])];
   const row =
     (await one<{
@@ -344,7 +380,7 @@ export async function trustBreakdown(businessId: string, from?: string, to?: str
         COALESCE(SUM(CASE WHEN t.verification_status = 'unverified' AND t.verification_authority = 'none' THEN 1 ELSE 0 END), 0) AS unverified_count,
         COALESCE(SUM(CASE WHEN t.verification_status = 'unverified' AND t.verification_authority = 'none' THEN t.amount_minor ELSE 0 END), 0) AS unverified_value
        FROM transactions t
-       WHERE t.business_id = ? AND t.status <> 'draft' ${range}`,
+       WHERE t.business_id = ? AND t.status <> 'draft' ${fromClause}`,
       params,
     )) ?? {
       auth_count: 0,

@@ -21,6 +21,9 @@ const PRECACHE = [
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/apple-touch-icon.png",
+  // Two short saved-entry sounds. Public and session-free, like the icons.
+  "/sounds/money-in.wav",
+  "/sounds/money-out.wav",
 ];
 
 self.addEventListener("install", (event) => {
@@ -29,11 +32,17 @@ self.addEventListener("install", (event) => {
       const cache = await caches.open(CACHE);
       await Promise.all(
         PRECACHE.map(async (url) => {
-          try {
-            // Bypass the HTTP cache so a new worker never precaches stale bytes.
-            await cache.add(new Request(url, { cache: "reload" }));
-          } catch {
-            // A missing optional asset must not fail the whole install.
+          // A missing optional asset must not fail the whole install, and one
+          // failed fetch must not leave a hole in the cache until the next
+          // release. Try twice, then move on.
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            try {
+              // Bypass the HTTP cache so a new worker never precaches stale bytes.
+              await cache.add(new Request(url, { cache: "reload" }));
+              return;
+            } catch {
+              // try again
+            }
           }
         }),
       );
@@ -68,8 +77,13 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate" || request.destination === "document") return;
   if (url.pathname.startsWith("/api/")) return;
 
+  // Only paths that install() precaches are served from cache. A path that is
+  // not listed here goes to the network, so an older client with an incomplete
+  // cache still plays the sound instead of failing.
   const isPublicStatic =
-    url.pathname.startsWith("/icons/") || url.pathname === "/manifest.webmanifest";
+    url.pathname.startsWith("/icons/") ||
+    url.pathname.startsWith("/sounds/") ||
+    url.pathname === "/manifest.webmanifest";
   if (!isPublicStatic) return;
 
   event.respondWith(

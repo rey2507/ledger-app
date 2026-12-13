@@ -61,6 +61,7 @@ export function TransactionForm({
   customers,
   suppliers,
   categories,
+  recentDescriptions,
 }: {
   locale: Locale;
   mode: "create" | "edit";
@@ -70,6 +71,7 @@ export function TransactionForm({
   customers: PartyOption[];
   suppliers: PartyOption[];
   categories: CategoryOption[];
+  recentDescriptions?: string[];
 }) {
   const t = getTranslator(locale);
   const [state, formAction] = useActionState(saveTransactionAction, initialState);
@@ -414,52 +416,73 @@ export function TransactionForm({
               name="description"
               defaultValue={initial.description}
               placeholder={t("form.descriptionPlaceholder")}
+              autoComplete="off"
+              list={recentDescriptions?.length ? "description-recent" : undefined}
               aria-invalid={errorFor("description") ? "true" : undefined}
               className="field"
             />
+            {recentDescriptions && recentDescriptions.length > 0 && (
+              <datalist id="description-recent">
+                {recentDescriptions.map((value) => (
+                  <option key={value} value={value} />
+                ))}
+              </datalist>
+            )}
             {errorText(errorFor("description")) && (
               <p className="hint text-negative">{errorText(errorFor("description"))}</p>
             )}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="referenceNo" className="label">
-                {t("form.reference")} <span className="font-normal text-ink-faint">{t("form.optional")}</span>
-              </label>
-              <input
-                id="referenceNo"
-                name="referenceNo"
-                defaultValue={initial.referenceNo}
-                placeholder="UPI/4531…"
-                aria-invalid={errorFor("reference") ? "true" : undefined}
-                className="field"
-              />
-              <p className="hint">{t("form.referenceHint")}</p>
+          {/* Reference and notes are useful occasionally and never required.
+              They stay out of the way until asked for, without losing a value
+              that an edit already has. */}
+          <details className="rounded-field border border-line bg-paper/40 px-3 py-2">
+            <summary className="cursor-pointer text-[12px] font-medium text-ink-soft">
+              {t("form.moreDetails")}
+            </summary>
+            <p className="hint">{t("form.moreDetailsHint")}</p>
+            <div className="mt-2 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="referenceNo" className="label">
+                  {t("form.reference")} <span className="font-normal text-ink-faint">{t("form.optional")}</span>
+                </label>
+                <input
+                  id="referenceNo"
+                  name="referenceNo"
+                  defaultValue={initial.referenceNo}
+                  placeholder="UPI/4531…"
+                  aria-invalid={errorFor("reference") ? "true" : undefined}
+                  className="field"
+                />
+                <p className="hint">{t("form.referenceHint")}</p>
+              </div>
+              <div>
+                <label htmlFor="notes" className="label">
+                  {t("form.notes")} <span className="font-normal text-ink-faint">{t("form.optional")}</span>
+                </label>
+                <textarea
+                  id="notes"
+                  name="notes"
+                  rows={2}
+                  defaultValue={initial.notes}
+                  placeholder={t("form.notesPlaceholder")}
+                  className="field resize-y"
+                />
+              </div>
             </div>
-            <div>
-              <label htmlFor="notes" className="label">
-                {t("form.notes")} <span className="font-normal text-ink-faint">{t("form.optional")}</span>
-              </label>
-              <textarea
-                id="notes"
-                name="notes"
-                rows={2}
-                defaultValue={initial.notes}
-                placeholder={t("form.notesPlaceholder")}
-                className="field resize-y"
-              />
-            </div>
-          </div>
+          </details>
         </div>
       </section>
 
       <section className="px-5 py-5 sm:px-6">
-        <h2 className="text-[13px] font-medium text-ink">{t("tx.evidence")}</h2>
-        <p className="mt-0.5 max-w-[64ch] text-[11.5px] leading-relaxed text-ink-faint">
-          {t("form.verificationHint")}
-        </p>
-        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        <details>
+          <summary className="cursor-pointer text-[13px] font-medium text-ink">
+            {t("tx.evidence")}
+          </summary>
+          <p className="mt-0.5 max-w-[64ch] text-[11.5px] leading-relaxed text-ink-faint">
+            {t("form.verificationHint")}
+          </p>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="verificationStatus" className="label">
               {t("tx.verifyTitle")}
@@ -494,19 +517,20 @@ export function TransactionForm({
               ))}
             </select>
           </div>
-          <div className="sm:col-span-2">
-            <label htmlFor="evidenceRef" className="label">
-              {t("tx.sourceRef")} <span className="font-normal text-ink-faint">{t("form.optional")}</span>
-            </label>
-            <input
-              id="evidenceRef"
-              name="evidenceRef"
-              defaultValue={initial.evidenceRef}
-              className="field"
-              placeholder="UPI reference, statement line or note"
-            />
+            <div className="sm:col-span-2">
+              <label htmlFor="evidenceRef" className="label">
+                {t("tx.sourceRef")} <span className="font-normal text-ink-faint">{t("form.optional")}</span>
+              </label>
+              <input
+                id="evidenceRef"
+                name="evidenceRef"
+                defaultValue={initial.evidenceRef}
+                className="field"
+                placeholder="UPI reference, statement line or note"
+              />
+            </div>
           </div>
-        </div>
+        </details>
       </section>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-paper/60 px-5 py-3.5 sm:px-6">

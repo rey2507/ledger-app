@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { OtpForm } from "@/components/otp-form";
-import { BrandMark } from "@/components/brand-mark";
+import { HomeLogo } from "@/components/home-logo";
 import { getWorkspace } from "@/lib/auth/context";
 import { challengeInfo } from "@/lib/auth/verification/otp";
 import { maskPhone } from "@/lib/auth/phone";
@@ -30,10 +30,13 @@ export default async function CodePage({
   return (
     <main className="grid min-h-dvh place-items-center bg-paper px-4 py-8">
       <div className="w-full max-w-[400px]">
-        <div className="mb-6 flex items-center gap-2.5">
-          <BrandMark className="size-9" />
+        <HomeLogo
+          label={t("nav.goHome")}
+          className="mb-6 inline-flex items-center gap-2.5"
+          markClassName="size-9"
+        >
           <p className="font-display text-[19px] leading-tight text-ink">{PRODUCT_NAME}</p>
-        </div>
+        </HomeLogo>
 
         <div className="panel px-5 py-6 sm:px-6">
           <h1 className="font-display text-[24px] leading-tight text-ink">{t("auth.codeTitle")}</h1>

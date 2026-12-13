@@ -19,6 +19,7 @@ import {
   VERIFICATION_SOURCES,
 } from "@/lib/domain";
 import { getTransaction } from "@/lib/queries/transactions";
+import { soundFor } from "@/lib/sound";
 import { getAttachmentStore, newStoredName } from "@/lib/attachments/store";
 import { validateUpload } from "@/lib/storage";
 
@@ -82,7 +83,11 @@ export async function saveTransactionAction(
   }
 
   revalidatePath("/", "layout");
-  redirect(`/transactions/${target}`);
+  // A new entry carries the sound it should make; an edit stays silent, so a
+  // correction never sounds like a fresh payment. The page strips the flag
+  // before it plays, so this is a one-shot message, not stored state.
+  const sound = id ? null : soundFor(input.type);
+  redirect(sound ? `/transactions/${target}?saved=${sound}` : `/transactions/${target}`);
 }
 
 export async function reverseTransactionAction(

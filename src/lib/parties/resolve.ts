@@ -1,3 +1,5 @@
+import "server-only";
+
 import { all, newId, nowIso, one, run, transaction, type SqlParam } from "../db";
 import { insertAudit } from "../db/events";
 import { advanceOf, outstandingOf, type PartyRow } from "../queries/parties";
@@ -68,6 +70,20 @@ async function activeParties(businessId: string, kind?: "customer" | "supplier")
             p.notes, p.is_archived, p.created_at,
             COALESCE((SELECT SUM(jl.debit_minor - jl.credit_minor)
                       FROM journal_lines jl WHERE jl.ledger_account_id = p.ledger_account_id), 0) AS ledger_net,
+            COALESCE((SELECT SUM(jl.debit_minor - jl.credit_minor)
+                      FROM journal_lines jl
+                      WHERE jl.ledger_account_id IN (
+                        SELECT pa.ledger_account_id FROM party_accounts pa
+                        WHERE pa.party_id = p.id AND pa.side = 'customer'
+                        UNION SELECT p.ledger_account_id WHERE p.kind = 'customer'
+                      )), 0) AS receivable_net,
+            COALESCE((SELECT SUM(jl.debit_minor - jl.credit_minor)
+                      FROM journal_lines jl
+                      WHERE jl.ledger_account_id IN (
+                        SELECT pa.ledger_account_id FROM party_accounts pa
+                        WHERE pa.party_id = p.id AND pa.side = 'supplier'
+                        UNION SELECT p.ledger_account_id WHERE p.kind = 'supplier'
+                      )), 0) AS payable_net,
             0 AS entries, NULL AS last_activity
      FROM parties p
      WHERE p.business_id = ? AND p.is_archived = 0 ${kindClause}
@@ -87,6 +103,74 @@ async function aliasesFor(businessId: string, kind?: "customer" | "supplier") {
   );
 }
 
+/** The least a party needs to be matched. A light query can supply these. */
+export interface MatchableParty {
+  id: string;
+  name: string;
+  kind: "customer" | "supplier";
+}
+
+export interface AliasEntry {
+  party_id: string;
+  normalized_alias: string;
+}
+
+export type PartyMatch<P extends MatchableParty> =
+  | { status: "resolved"; basis: MatchBasis; party: P }
+  | { status: "ambiguous"; parties: P[] }
+  | { status: "none" };
+
+/**
+ * The matching rules, as one pure function.
+ *
+ * `resolveParty` reads the rows and calls this. The discovery context keeps the
+ * same rows in memory for one request and calls the same function for every
+ * candidate. Two callers, one rule set: a name cannot mean one person on the Add
+ * screen and another in a form.
+ */
+export function matchParty<P extends MatchableParty>(
+  parties: P[],
+  aliases: AliasEntry[],
+  rawQuery: string,
+): PartyMatch<P> {
+  const query = (rawQuery ?? "").trim().replace(/[?!.,]+$/g, "");
+  const normalized = normalizePartyName(query);
+  if (!normalized || parties.length === 0) return { status: "none" };
+
+  const exact = parties.filter((party) => normalizePartyName(party.name) === normalized);
+  if (exact.length === 1) return { status: "resolved", basis: "exact", party: exact[0] };
+  if (exact.length > 1) return { status: "ambiguous", parties: exact };
+
+  // An alias is only usable if exactly one party owns it. Restricting the rows
+  // to the parties in hand also applies a kind filter, if the caller passed one.
+  const ids = new Set(parties.map((party) => party.id));
+  const aliasMatches = new Set(
+    aliases
+      .filter((row) => row.normalized_alias === normalized && ids.has(row.party_id))
+      .map((row) => row.party_id),
+  );
+  if (aliasMatches.size === 1) {
+    const party = parties.find((row) => row.id === [...aliasMatches][0]);
+    if (party) return { status: "resolved", basis: "alias", party };
+  }
+  if (aliasMatches.size > 1) {
+    return { status: "ambiguous", parties: parties.filter((row) => aliasMatches.has(row.id)) };
+  }
+
+  // Whole-word containment only: "Suresh" matches Suresh Kumar, "Rahul" matches
+  // nobody. Partial spellings are not treated as the same person.
+  const queryTokens = tokensOf(query);
+  if (queryTokens.length === 0) return { status: "none" };
+  const matches = parties.filter((party) => {
+    const nameTokens = tokensOf(party.name);
+    return queryTokens.every((token) => nameTokens.includes(token));
+  });
+
+  if (matches.length === 1) return { status: "resolved", basis: "partial", party: matches[0] };
+  if (matches.length > 1) return { status: "ambiguous", parties: matches };
+  return { status: "none" };
+}
+
 export async function resolveParty(
   businessId: string,
   rawQuery: string,
@@ -99,48 +183,13 @@ export async function resolveParty(
   const parties = await activeParties(businessId, kind);
   if (parties.length === 0) return { status: "none", query };
 
-  const exact = parties.filter((party) => normalizePartyName(party.name) === normalized);
-  if (exact.length === 1) {
-    return { status: "resolved", query, basis: "exact", party: toCandidate(exact[0]) };
+  const aliases = await aliasesFor(businessId, kind);
+  const match = matchParty(parties, aliases, query);
+  if (match.status === "resolved") {
+    return { status: "resolved", query, basis: match.basis, party: toCandidate(match.party) };
   }
-  if (exact.length > 1) {
-    return { status: "ambiguous", query, candidates: exact.map(toCandidate) };
-  }
-
-  // An alias is only usable if exactly one party owns it. The schema enforces
-  // uniqueness per business, so this can only be broader than one when a kind
-  // filter was omitted and two different people share an alias.
-  const aliasMatches = new Set(
-    (await aliasesFor(businessId, kind))
-      .filter((row) => row.normalized_alias === normalized)
-      .map((row) => row.party_id),
-  );
-  if (aliasMatches.size === 1) {
-    const party = parties.find((row) => row.id === [...aliasMatches][0]);
-    if (party) return { status: "resolved", query, basis: "alias", party: toCandidate(party) };
-  }
-  if (aliasMatches.size > 1) {
-    return {
-      status: "ambiguous",
-      query,
-      candidates: parties.filter((row) => aliasMatches.has(row.id)).map(toCandidate),
-    };
-  }
-
-  // Whole-word containment only: "Suresh" matches Suresh Kumar, "Rahul" matches
-  // nobody. Partial spellings are not treated as the same person.
-  const queryTokens = tokensOf(query);
-  const matches = parties.filter((party) => {
-    const nameTokens = tokensOf(party.name);
-    if (queryTokens.length === 0) return false;
-    return queryTokens.every((token) => nameTokens.includes(token));
-  });
-
-  if (matches.length === 1) {
-    return { status: "resolved", query, basis: "partial", party: toCandidate(matches[0]) };
-  }
-  if (matches.length > 1) {
-    return { status: "ambiguous", query, candidates: matches.map(toCandidate) };
+  if (match.status === "ambiguous") {
+    return { status: "ambiguous", query, candidates: match.parties.map(toCandidate) };
   }
   return { status: "none", query };
 }

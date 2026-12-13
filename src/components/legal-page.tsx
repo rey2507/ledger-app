@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Icon } from "@/components/icons";
-import { BrandMark } from "@/components/brand-mark";
+import { HomeLogo } from "@/components/home-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { formatDate, getTranslator } from "@/lib/i18n";
@@ -31,22 +31,16 @@ export async function LegalPage({ kind }: { kind: LegalKind }) {
       </a>
 
       <header className="sticky top-0 z-[var(--layer-header)] border-b border-line bg-paper/90 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
-        <div className="mx-auto flex max-w-[1120px] items-center gap-2 px-4 py-2.5 sm:px-6 lg:px-8">
-          <Link
-            href="/"
-            className="flex min-w-0 items-center gap-2.5 rounded-field py-1"
-            aria-label={`${PRODUCT_NAME} — ${t("legal.openApp")}`}
+        <div className="mx-auto flex max-w-[480px] items-center gap-2 px-4 py-2.5">
+          <HomeLogo
+            label={t("nav.goHome")}
+            className="flex min-w-0 items-center gap-2.5 py-1"
+            markClassName="size-8"
           >
-            <BrandMark className="size-8" />
             <span className="truncate font-display text-[18px] leading-none text-ink">
               {PRODUCT_NAME}
             </span>
-          </Link>
-
-          <nav aria-label={t("legal.legal")} className="ms-auto hidden items-center gap-1 sm:flex">
-            <LegalNavLink href="/privacy" active={kind === "privacy"} label={t("legal.privacy")} />
-            <LegalNavLink href="/terms" active={kind === "terms"} label={t("legal.terms")} />
-          </nav>
+          </HomeLogo>
 
           <div className="ms-auto flex shrink-0 items-center gap-1 sm:ms-1">
             <ThemeToggle theme={theme} locale={locale} />
@@ -59,7 +53,7 @@ export async function LegalPage({ kind }: { kind: LegalKind }) {
 
         <nav
           aria-label={t("legal.legal")}
-          className="mx-auto flex max-w-[1120px] gap-1 border-t border-line px-4 py-1.5 sm:hidden"
+          className="mx-auto flex max-w-[480px] gap-1 border-t border-line px-4 py-1.5"
         >
           <LegalNavLink href="/privacy" active={kind === "privacy"} label={t("legal.privacy")} />
           <LegalNavLink href="/terms" active={kind === "terms"} label={t("legal.terms")} />
@@ -68,9 +62,9 @@ export async function LegalPage({ kind }: { kind: LegalKind }) {
 
       <main
         id="content"
-        className="mx-auto w-full max-w-[1120px] px-4 pb-16 pt-7 sm:px-6 sm:pt-9 lg:px-8"
+        className="mx-auto w-full max-w-[480px] px-4 pb-16 pt-7"
       >
-        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_232px] lg:items-start lg:gap-14">
+        <div>
           <article className="min-w-0 max-w-[68ch]">
             <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-faint">
               {t("legal.eyebrow")}
@@ -168,19 +162,11 @@ export async function LegalPage({ kind }: { kind: LegalKind }) {
             </div>
           </article>
 
-          <aside className="hidden lg:block">
-            <div className="sticky top-24">
-              <Toc sections={document.sections} label={t("legal.contents")} />
-              <p className="mt-4 border-t border-line pt-3 text-[11px] leading-relaxed text-ink-faint">
-                {t("legal.placeholderNote")}
-              </p>
-            </div>
-          </aside>
         </div>
       </main>
 
       <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-[1120px] flex-col gap-2 px-4 py-6 text-[11.5px] leading-relaxed text-ink-faint sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-[480px] flex-col gap-2 px-4 py-6 text-[11.5px] leading-relaxed text-ink-faint">
           <p>
             © {year} {PRODUCT_NAME} · {t("legal.footer")}
           </p>
@@ -250,7 +236,7 @@ function Toc({
 
   if (mobile) {
     return (
-      <details className="mt-4 rounded-panel border border-line bg-surface px-4 py-3 lg:hidden">
+      <details className="mt-4 rounded-panel border border-line bg-surface px-4 py-3">
         <summary className="cursor-pointer select-none text-[12.5px] font-medium text-ink-soft">
           {label}
         </summary>

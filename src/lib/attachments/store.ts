@@ -1,5 +1,15 @@
+import "server-only";
+
 import fs from "node:fs/promises";
-import { businessUploadDir, isSafeBusinessId, newStoredName, resolveStoredFile } from "@/lib/storage";
+import {
+  businessUploadDir,
+  isSafeBusinessId,
+  newStoredName,
+  resolveStoredFile,
+  resolveSupportScreenshotFile,
+  SUPPORT_SCREENSHOT_NAMESPACE,
+  supportScreenshotDir,
+} from "@/lib/storage";
 import { uploadRoot as configuredUploadRoot } from "@/lib/config/paths";
 
 /**
@@ -22,6 +32,13 @@ export interface AttachmentStore {
   readonly kind: "filesystem" | "r2";
   write(businessId: string, storedName: string, bytes: Uint8Array): Promise<void>;
   read(businessId: string, storedName: string): Promise<Buffer>;
+  /**
+   * Support screenshots use a namespace of their own. These methods are only
+   * called by the report service; no public route reads or lists them.
+   */
+  writeSupportScreenshot(businessId: string, storedName: string, bytes: Uint8Array): Promise<void>;
+  readSupportScreenshot(businessId: string, storedName: string): Promise<Buffer>;
+  deleteSupportScreenshot(businessId: string, storedName: string): Promise<void>;
   /** Proves the store is writable, for the readiness endpoint. */
   probe(): Promise<void>;
 }
@@ -46,6 +63,10 @@ export function isSafeEvidenceKey(businessId: string, storedName: string): boole
   return isSafeBusinessId(businessId) && STORED_NAME.test(storedName);
 }
 
+function supportScreenshotKey(businessId: string, storedName: string): string {
+  return `${businessId}/${SUPPORT_SCREENSHOT_NAMESPACE}/${storedName}`;
+}
+
 const filesystemStore: AttachmentStore = {
   kind: "filesystem",
 
@@ -63,6 +84,31 @@ const filesystemStore: AttachmentStore = {
     const target = resolveStoredFile(businessId, storedName);
     if (!target) throw new UnsafeEvidencePathError();
     return fs.readFile(target);
+  },
+
+  async writeSupportScreenshot(businessId, storedName, bytes) {
+    const target = resolveSupportScreenshotFile(businessId, storedName);
+    if (!target) throw new UnsafeEvidencePathError();
+
+    await fs.mkdir(supportScreenshotDir(businessId), { recursive: true, mode: 0o700 });
+    await fs.writeFile(target, bytes, { mode: 0o600 });
+  },
+
+  async readSupportScreenshot(businessId, storedName) {
+    const target = resolveSupportScreenshotFile(businessId, storedName);
+    if (!target) throw new UnsafeEvidencePathError();
+    return fs.readFile(target);
+  },
+
+  async deleteSupportScreenshot(businessId, storedName) {
+    const target = resolveSupportScreenshotFile(businessId, storedName);
+    if (!target) throw new UnsafeEvidencePathError();
+    try {
+      await fs.unlink(target);
+    } catch (error) {
+      // A missing file already satisfies the deletion request.
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
   },
 
   async probe() {
@@ -84,7 +130,7 @@ export interface R2BucketLike {
   delete(key: string): Promise<unknown>;
 }
 
-function r2Store(bucket: R2BucketLike): AttachmentStore {
+export function createR2Store(bucket: R2BucketLike): AttachmentStore {
   return {
     kind: "r2",
 
@@ -98,6 +144,23 @@ function r2Store(bucket: R2BucketLike): AttachmentStore {
       const object = await bucket.get(`${businessId}/${storedName}`);
       if (!object) throw new Error("evidence object not found");
       return Buffer.from(await object.arrayBuffer());
+    },
+
+    async writeSupportScreenshot(businessId, storedName, bytes) {
+      if (!isSafeEvidenceKey(businessId, storedName)) throw new UnsafeEvidencePathError();
+      await bucket.put(supportScreenshotKey(businessId, storedName), bytes);
+    },
+
+    async readSupportScreenshot(businessId, storedName) {
+      if (!isSafeEvidenceKey(businessId, storedName)) throw new UnsafeEvidencePathError();
+      const object = await bucket.get(supportScreenshotKey(businessId, storedName));
+      if (!object) throw new Error("support screenshot not found");
+      return Buffer.from(await object.arrayBuffer());
+    },
+
+    async deleteSupportScreenshot(businessId, storedName) {
+      if (!isSafeEvidenceKey(businessId, storedName)) throw new UnsafeEvidencePathError();
+      await bucket.delete(supportScreenshotKey(businessId, storedName));
     },
 
     async probe() {
@@ -132,7 +195,7 @@ async function r2Binding(): Promise<R2BucketLike | null> {
 export async function getAttachmentStore(): Promise<AttachmentStore> {
   if (cached) return cached;
   const bucket = await r2Binding();
-  cached = bucket ? r2Store(bucket) : filesystemStore;
+  cached = bucket ? createR2Store(bucket) : filesystemStore;
   return cached;
 }
 

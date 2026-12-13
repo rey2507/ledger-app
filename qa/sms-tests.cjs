@@ -46,6 +46,7 @@ const devices = require("../src/lib/sms/devices.ts");
 const ai = require("../src/lib/sms/ai.ts");
 const budget = require("../src/lib/sms/ai-budget.ts");
 const upi = require("../src/lib/upi/service.ts");
+const { createTransaction } = require("../src/lib/ledger.ts");
 const { hasAuthoritativeEvidence } = require("../src/lib/verification.ts");
 
 const results = [];
@@ -601,6 +602,372 @@ const MESSAGES = {
   check("the reused entry now has authoritative evidence", reusedTx?.verification_authority === "authoritative" && reusedTx?.verification_status === "matched");
   check("the SMS event is marked reconciled", (await one(`SELECT status FROM sms_events WHERE id = ?`, [smsReceipt.id]))?.status === "reconciled");
   check("statement evidence is authoritative", reusedTx?.id ? (await hasAuthoritativeEvidence(a.businessId, reusedTx.id)) === true : false);
+
+  /* ------------------------------------------------------------------------ */
+  section("Duplicate posting at confirmation and statement linking");
+
+  const ingestOne = (batchKey, body, receivedAt) =>
+    sms.ingestSmsBatch({
+      businessId: a.businessId,
+      deviceId: null,
+      source: "manual",
+      batchKey,
+      actor: a.userId,
+      events: [{ sender: "AD-HDFCBK", receivedAt, body }],
+      businessName: a.name,
+    });
+  const statementCsv = (rows) => ["Value Date,Narration,Debit,Credit,Ref No", ...rows].join("\n");
+  const importCsv = (bytes, filename) =>
+    upi.importStatement({
+      businessId: a.businessId,
+      actor: a.userId,
+      accountId: a.accountId,
+      filename,
+      bytes: new TextEncoder().encode(bytes),
+    });
+  const lineFor = async (reference) => {
+    const rows = await upi.listStatementLines(a.businessId, {
+      status: "unmatched",
+      limit: 100,
+      today: TODAY,
+    });
+    return rows.find((row) => row.upi_reference === reference || row.bank_reference === reference) ?? null;
+  };
+  const transactionCount = () =>
+    count(`SELECT COUNT(*) FROM transactions WHERE business_id = ?`, [a.businessId]);
+  const eventOf = (reference) =>
+    one(
+      `SELECT * FROM sms_events WHERE business_id = ? AND (upi_reference = ? OR bank_reference = ?)
+       ORDER BY created_at DESC LIMIT 1`,
+      [a.businessId, reference, reference],
+    );
+
+  // A. The statement posted first. The message arrives afterwards and must open
+  // that entry, not add a second one.
+  const statementFirst = statementCsv([
+    '05/12/2026,"UPI/RAVI KUMAR/customer@oktest/UTR 640001112222",,1820.00,640001112222',
+  ]);
+  const importedA = await importCsv(statementFirst, "statement-a.csv");
+  check("A: the statement line imports", importedA.ok === true && importedA.imported === 1, importedA.ok ? "" : importedA.reason);
+  const lineA = await lineFor("640001112222");
+  check("A: the line is available for review", !!lineA);
+  const recordA = lineA
+    ? await upi.recordStatementLine({
+        businessId: a.businessId,
+        actor: a.userId,
+        lineId: lineA.id,
+        partyId: a.customerId,
+      })
+    : { ok: false };
+  check("A: the statement posts the payment", recordA.ok === true, recordA.ok ? "" : recordA.reason);
+  const afterStatementA = await transactionCount();
+
+  await ingestOne(
+    "dup-a",
+    "Rs.1,820.00 credited to A/c XX1234 on 05-12-26 at 11:20 from RAVI KUMAR (customer@oktest). UTR 640001112222. Avl Bal Rs 21,820.00",
+    "2026-12-05T06:00:00.000Z",
+  );
+  const eventA = await eventOf("640001112222");
+  const confirmA = await sms.confirmSmsEvent({
+    businessId: a.businessId,
+    actor: a.userId,
+    eventId: eventA.id,
+    partyId: a.customerId,
+    accountId: a.accountId,
+  });
+  check(
+    "A: confirming an SMS for an entry the statement already posted opens that entry",
+    confirmA.ok === true && recordA.ok && confirmA.transactionRef === recordA.transactionRef,
+    confirmA.ok ? confirmA.transactionRef : confirmA.reason,
+  );
+  check("A: no second entry is posted", (await transactionCount()) === afterStatementA);
+  check(
+    "A: exactly one entry carries that reference",
+    (await count(`SELECT COUNT(*) FROM transactions WHERE business_id = ? AND reference_no = ?`, [
+      a.businessId,
+      "640001112222",
+    ])) === 1,
+  );
+
+  // B. The message is still waiting when the statement arrives. The statement
+  // posts the payment and the message is linked to that entry.
+  await ingestOne(
+    "dup-b",
+    "Rs.2,460.00 credited to A/c XX1234 on 06-12-26 at 10:15 from RAVI KUMAR (customer@oktest). UTR 640002223333. Avl Bal Rs 24,280.00",
+    "2026-12-06T05:00:00.000Z",
+  );
+  const eventB = await eventOf("640002223333");
+  check("B: the message is waiting for review", eventB.status === "proposed" || eventB.status === "needs_review");
+  check("B: the message has no entry yet", eventB.transaction_id === null);
+  const beforeB = await transactionCount();
+  const statementB = statementCsv([
+    '06/12/2026,"UPI/RAVI KUMAR/customer@oktest/UTR 640002223333",,2460.00,640002223333',
+  ]);
+  const importedB = await importCsv(statementB, "statement-b.csv");
+  check("B: the statement line imports", importedB.ok === true && importedB.imported === 1, importedB.ok ? "" : importedB.reason);
+  const lineB = await lineFor("640002223333");
+  const recordB = lineB
+    ? await upi.recordStatementLine({
+        businessId: a.businessId,
+        actor: a.userId,
+        lineId: lineB.id,
+        partyId: a.customerId,
+      })
+    : { ok: false };
+  check("B: recording the line succeeds", recordB.ok === true, recordB.ok ? "" : recordB.reason);
+  check("B: exactly one entry is posted", (await transactionCount()) === beforeB + 1);
+  const eventBAfter = await eventOf("640002223333");
+  check("B: the waiting message is linked to that entry", eventBAfter.transaction_id === (recordB.ok ? recordB.transactionId : "x"));
+  check("B: the linked message is reconciled", eventBAfter.status === "reconciled");
+  const confirmB = await sms.confirmSmsEvent({
+    businessId: a.businessId,
+    actor: a.userId,
+    eventId: eventB.id,
+    partyId: a.customerId,
+    accountId: a.accountId,
+  });
+  check(
+    "B: confirming afterwards returns the same entry",
+    confirmB.ok === true && recordB.ok && confirmB.transactionRef === recordB.transactionRef,
+    confirmB.ok ? confirmB.transactionRef : confirmB.reason,
+  );
+  check("B: confirming afterwards posts nothing", (await transactionCount()) === beforeB + 1);
+
+  // C. The ledger changes after the message arrives but before it is confirmed.
+  // This is the check that used to run only at ingest.
+  await ingestOne(
+    "dup-c",
+    "Rs.1,980.00 credited to A/c XX1234 on 09-12-26 at 12:05 from RAVI KUMAR (customer@oktest). UTR 810001112222. Avl Bal Rs 26,260.00",
+    "2026-12-09T06:30:00.000Z",
+  );
+  const eventC = await eventOf("810001112222");
+  const handEntry = await createTransaction(
+    {
+      type: "money_in",
+      amount: "1980.00",
+      date: "2026-12-09",
+      time: "12:30",
+      description: "Receipt entered by hand",
+      notes: "Entered before the message was confirmed",
+      partyId: a.customerId,
+      categoryId: "",
+      accountId: a.accountId,
+      counterAccountId: "",
+      method: "upi",
+      referenceNo: "810001112222",
+      dueDate: "",
+      verificationStatus: "unverified",
+      verificationSource: "manual_entry",
+      evidenceRef: "",
+    },
+    { businessId: a.businessId, actor: a.userId, timeZone: "Asia/Kolkata" },
+  );
+  check("C: a matching entry is added by hand after the message arrived", handEntry.ok === true);
+  const beforeC = await transactionCount();
+  const confirmC = await sms.confirmSmsEvent({
+    businessId: a.businessId,
+    actor: a.userId,
+    eventId: eventC.id,
+    partyId: a.customerId,
+    accountId: a.accountId,
+  });
+  check(
+    "C: confirmation re-checks the ledger and reuses the existing entry",
+    confirmC.ok === true && handEntry.ok && confirmC.transactionRef === handEntry.ref,
+    confirmC.ok ? confirmC.transactionRef : confirmC.reason,
+  );
+  check("C: no duplicate is posted at confirmation", (await transactionCount()) === beforeC);
+  check(
+    "C: the reuse is audited",
+    (await count(
+      `SELECT COUNT(*) FROM audit_events WHERE business_id = ? AND action = 'sms_confirmation_reused_existing'`,
+      [a.businessId],
+    )) >= 1,
+  );
+
+  // D. Confirming the same message again must be a no-op.
+  const repeatC = await sms.confirmSmsEvent({
+    businessId: a.businessId,
+    actor: a.userId,
+    eventId: eventC.id,
+    partyId: a.customerId,
+    accountId: a.accountId,
+  });
+  check(
+    "D: a repeated confirmation returns the same entry",
+    repeatC.ok === true && confirmC.ok && repeatC.transactionRef === confirmC.transactionRef,
+  );
+  check("D: a repeated confirmation posts nothing", (await transactionCount()) === beforeC);
+
+  // E. Two confirmations at the same moment. Exactly one may post.
+  await ingestOne(
+    "dup-e",
+    "Rs.1,340.00 credited to A/c XX1234 on 10-12-26 at 09:45 from RAVI KUMAR (customer@oktest). UTR 810002223333. Avl Bal Rs 27,600.00",
+    "2026-12-10T04:00:00.000Z",
+  );
+  const eventE = await eventOf("810002223333");
+  const beforeE = await transactionCount();
+  const concurrent = await Promise.all([
+    sms.confirmSmsEvent({
+      businessId: a.businessId,
+      actor: a.userId,
+      eventId: eventE.id,
+      partyId: a.customerId,
+      accountId: a.accountId,
+    }),
+    sms.confirmSmsEvent({
+      businessId: a.businessId,
+      actor: a.userId,
+      eventId: eventE.id,
+      partyId: a.customerId,
+      accountId: a.accountId,
+    }),
+  ]);
+  check("E: at least one concurrent confirmation succeeds", concurrent.some((result) => result.ok === true));
+  check(
+    "E: the other attempt either returns the same entry or asks to retry",
+    concurrent.every((result) => result.ok === true || result.reason === "inProgress"),
+    concurrent.map((result) => (result.ok ? result.transactionRef : result.reason)).join(", "),
+  );
+  check("E: the two attempts create exactly one entry", (await transactionCount()) === beforeE + 1);
+  const settledE = await eventOf("810002223333");
+  const settledRefE = settledE.transaction_id
+    ? (await one(`SELECT ref FROM transactions WHERE id = ? AND business_id = ?`, [settledE.transaction_id, a.businessId]))?.ref
+    : null;
+  const confirmE = await sms.confirmSmsEvent({
+    businessId: a.businessId,
+    actor: a.userId,
+    eventId: eventE.id,
+    partyId: a.customerId,
+    accountId: a.accountId,
+  });
+  check("E: a later confirmation returns the one entry", confirmE.ok === true && confirmE.transactionRef === settledRefE);
+  check("E: a later confirmation posts nothing", (await transactionCount()) === beforeE + 1);
+  check(
+    "E: the claim is released",
+    (await count(`SELECT COUNT(*) FROM sms_event_claims WHERE business_id = ?`, [a.businessId])) === 0,
+  );
+
+  // F. Two genuine payments of the same amount on the same day. Both are kept,
+  // and a statement line with one reference picks that one only.
+  await ingestOne(
+    "dup-f1",
+    "Rs.700.00 credited to A/c XX1234 on 07-12-26 at 13:00 from RAVI KUMAR (customer@oktest). UTR 730001112222",
+    "2026-12-07T07:30:00.000Z",
+  );
+  await ingestOne(
+    "dup-f2",
+    "Rs.700.00 credited to A/c XX1234 on 07-12-26 at 18:00 from RAVI KUMAR (customer@oktest). UTR 730002223333",
+    "2026-12-07T12:30:00.000Z",
+  );
+  const eventF1 = await eventOf("730001112222");
+  const eventF2 = await eventOf("730002223333");
+  const beforeF = await transactionCount();
+  const firstF = await sms.confirmSmsEvent({
+    businessId: a.businessId,
+    actor: a.userId,
+    eventId: eventF1.id,
+    partyId: a.customerId,
+    accountId: a.accountId,
+  });
+  const secondF = await sms.confirmSmsEvent({
+    businessId: a.businessId,
+    actor: a.userId,
+    eventId: eventF2.id,
+    partyId: a.customerId,
+    accountId: a.accountId,
+  });
+  check("F: both genuine payments are posted", firstF.ok === true && secondF.ok === true);
+  check("F: the ledger has two entries, not one", (await transactionCount()) === beforeF + 2);
+  check(
+    "F: the two entries keep their own references",
+    firstF.ok && secondF.ok && firstF.transactionRef !== secondF.transactionRef,
+  );
+  const statementF = statementCsv([
+    '07/12/2026,"UPI/RAVI KUMAR/customer@oktest/UTR 730001112222",,700.00,730001112222',
+  ]);
+  const importedF = await importCsv(statementF, "statement-f.csv");
+  const lineF = await lineFor("730001112222");
+  const recordF = importedF.ok && lineF
+    ? await upi.recordStatementLine({
+        businessId: a.businessId,
+        actor: a.userId,
+        lineId: lineF.id,
+        partyId: a.customerId,
+      })
+    : { ok: false };
+  check("F: the statement line is recorded", recordF.ok === true, recordF.ok ? "" : recordF.reason);
+  check(
+    "F: it confirms the payment with the same reference",
+    recordF.ok === true && firstF.ok && recordF.transactionRef === firstF.transactionRef,
+  );
+  check("F: no third entry is created", (await transactionCount()) === beforeF + 2);
+  check("F: the other payment is left alone", secondF.ok === true && (await transactionCount()) === beforeF + 2);
+
+  // G. Similar details, different reference. The two records must stay apart.
+  await ingestOne(
+    "dup-g",
+    "Rs.1,130.00 credited to A/c XX1234 on 08-12-26 at 15:20 from RAVI KUMAR (customer@oktest). UTR 730005556666",
+    "2026-12-08T09:50:00.000Z",
+  );
+  const eventG = await eventOf("730005556666");
+  const beforeG = await transactionCount();
+  const statementG = statementCsv([
+    '08/12/2026,"UPI/RAVI KUMAR/customer@oktest/UTR 730009997777",,1130.00,730009997777',
+  ]);
+  const importedG = await importCsv(statementG, "statement-g.csv");
+  const lineG = await lineFor("730009997777");
+  const recordG = importedG.ok && lineG
+    ? await upi.recordStatementLine({
+        businessId: a.businessId,
+        actor: a.userId,
+        lineId: lineG.id,
+        partyId: a.customerId,
+      })
+    : { ok: false };
+  check("G: the statement line is recorded", recordG.ok === true, recordG.ok ? "" : recordG.reason);
+  const eventGAfterLine = await eventOf("730005556666");
+  check(
+    "G: a different reference is not linked to the statement entry",
+    eventGAfterLine.transaction_id === null && eventGAfterLine.status !== "reconciled",
+  );
+  const confirmG = await sms.confirmSmsEvent({
+    businessId: a.businessId,
+    actor: a.userId,
+    eventId: eventG.id,
+    partyId: a.customerId,
+    accountId: a.accountId,
+  });
+  check("G: the message still posts its own payment", confirmG.ok === true);
+  check(
+    "G: the ledger now has two separate payments of the same amount",
+    (await transactionCount()) === beforeG + 2,
+  );
+  check(
+    "G: the two entries have different references",
+    confirmG.ok && recordG.ok && confirmG.transactionRef !== recordG.transactionRef,
+  );
+
+  // H. The same statement again.
+  const linesBeforeH = await count(`SELECT COUNT(*) FROM statement_lines WHERE business_id = ?`, [a.businessId]);
+  const reimportB = await importCsv(statementB, "statement-b.csv");
+  check(
+    "H: re-importing the same statement is refused",
+    reimportB.ok === false && reimportB.reason === "fileAlreadyImported",
+    reimportB.ok ? "imported" : reimportB.reason,
+  );
+  check(
+    "H: no statement line is added twice",
+    (await count(`SELECT COUNT(*) FROM statement_lines WHERE business_id = ?`, [a.businessId])) === linesBeforeH,
+  );
+  check(
+    "H: the linked message is unchanged",
+    (await eventOf("640002223333")).transaction_id === eventBAfter.transaction_id,
+  );
+  check(
+    "H: no confirmation claim is left open",
+    (await count(`SELECT COUNT(*) FROM sms_event_claims WHERE business_id = ?`, [a.businessId])) === 0,
+  );
 
   /* ------------------------------------------------------------------------ */
   section("Device control and revoked permission");

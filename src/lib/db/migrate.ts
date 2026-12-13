@@ -1,3 +1,5 @@
+import "server-only";
+
 import type { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
@@ -15,7 +17,7 @@ import { SCHEMA_SQL } from "./schema";
  * file is copied with SQLite's own `VACUUM INTO`, which is consistent even while
  * WAL is in use. The backup path is printed and returned so it can be restored.
  */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 19;
 
 export interface MigrationResult {
   from: number;
@@ -523,6 +525,202 @@ function applyV8(db: DatabaseSync, applied: string[]): void {
   applied.push("create v8 SMS AI daily usage counters");
 }
 
+/**
+ * v9 — Truecaller request context.
+ *
+ * Additive: one new table and its index, created by the single idempotent schema
+ * script. `truecaller_requests` itself is untouched — SQLite cannot change a
+ * table's CHECK constraint without rebuilding it, so the choice state lives
+ * beside the request instead of inside it. No verification row, session or
+ * account is rewritten.
+ */
+function applyV9(db: DatabaseSync, applied: string[]): void {
+  db.exec(SCHEMA_SQL);
+  applied.push("create v9 truecaller request state and reference index");
+}
+
+/**
+ * v10 — the shape of a refused Truecaller profile.
+ *
+ * Additive: one new table, created by the single idempotent schema script. No
+ * existing request, account, session or ledger row is touched. It records the
+ * JSON types and field names of a refused phone list, never a value, so a
+ * quoted reference is enough to diagnose the next payload change.
+ */
+function applyV10(db: DatabaseSync, applied: string[]): void {
+  db.exec(SCHEMA_SQL);
+  applied.push("create v10 truecaller profile-shape diagnostics");
+}
+
+/**
+ * v11 — language preferences and UPI tracking scope.
+ *
+ * Additive: two tables and two indexes, created by the single idempotent schema
+ * script. No existing preference, profile, ledger row or amount is rewritten.
+ * The only index that touches an existing table reads a column that already
+ * exists, and it is a covering index rather than a data change.
+ */
+function applyV11(db: DatabaseSync, applied: string[]): void {
+  db.exec(SCHEMA_SQL);
+  applied.push("create v11 user languages and UPI tracking settings");
+}
+
+/**
+ * v12 — evidence registry for chosen documents.
+ *
+ * Additive: two tables and two indexes, created by the single idempotent schema
+ * script. No ledger row, amount or confirmation is rewritten.
+ */
+function applyV12(db: DatabaseSync, applied: string[]): void {
+  db.exec(SCHEMA_SQL);
+  applied.push("create v12 intake document registry");
+}
+
+/**
+ * v13 — signatures for documents read more than once.
+ *
+ * Additive: one table, two partial indexes and two tenant guards, created by the
+ * single idempotent schema script. No document, claim, ledger row or amount is
+ * rewritten.
+ */
+function applyV13(db: DatabaseSync, applied: string[]): void {
+  db.exec(SCHEMA_SQL);
+  applied.push("create v13 intake document signatures");
+}
+
+/**
+ * v14 — the acquisition registry.
+ *
+ * Additive: source permissions, acquired items and reusable payment profiles,
+ * created by the same idempotent schema script, with tenant guards on the party
+ * links. No ledger row, amount, verification status or confirmation is touched.
+ */
+function applyV14(db: DatabaseSync, applied: string[]): void {
+  db.exec(SCHEMA_SQL);
+  applied.push("create v14 acquisition sources, items and payment profiles");
+}
+
+/**
+ * v15 — synchronisation memory.
+ *
+ * Additive: per-source sync cursors and retry state, a run history, and the
+ * folder index. Created by the same idempotent schema script. No source
+ * permission, acquired item, document, ledger row or amount is rewritten.
+ */
+function applyV15(db: DatabaseSync, applied: string[]): void {
+  db.exec(SCHEMA_SQL);
+  applied.push("create v15 acquisition sync state, runs and folder index");
+}
+
+/**
+ * v16 — contact roles, sides and structured city.
+ *
+ * Additive: two tables, their indexes and four tenant guards come from the same
+ * idempotent schema script; four nullable place columns are added to `parties`.
+ *
+ * The backfill copies facts that already exist: one role and one account row per
+ * contact, taken from `parties.kind` and `parties.ledger_account_id`. No city is
+ * read from `address`, no contact is merged, and no transaction, journal line,
+ * amount or date is rewritten.
+ */
+function applyV16(db: DatabaseSync, applied: string[]): void {
+  db.exec(SCHEMA_SQL);
+  applied.push("create v16 party roles, party accounts and tenant guards");
+
+  // D1 cannot add a column idempotently inside a schema batch, so the fresh
+  // install gets them from SCHEMA_SQL and a populated database gets them here.
+  for (const column of ["city", "state", "pincode"]) {
+    if (!hasColumn(db, "parties", column)) {
+      db.exec(`ALTER TABLE parties ADD COLUMN ${column} TEXT`);
+      applied.push(`alter table parties add column ${column}`);
+    }
+  }
+  if (!hasColumn(db, "parties", "city_status")) {
+    db.exec(`ALTER TABLE parties ADD COLUMN city_status TEXT NOT NULL DEFAULT 'unreviewed'`);
+    applied.push("alter table parties add column city_status");
+  }
+
+  const at = new Date().toISOString();
+  const roles = db
+    .prepare(
+      `INSERT OR IGNORE INTO party_roles (id, business_id, party_id, role, created_at)
+       SELECT lower(hex(randomblob(16))), p.business_id, p.id, p.kind, ?
+       FROM parties p`,
+    )
+    .run(at);
+  if (Number(roles.changes) > 0) applied.push(`backfill party_roles (+${Number(roles.changes)})`);
+
+  // Only contacts whose first account is of the expected kind get an account
+  // row. A mismatched legacy row is left without one rather than pointed at the
+  // wrong side; the posting engine then refuses it instead of guessing.
+  const accounts = db
+    .prepare(
+      `INSERT OR IGNORE INTO party_accounts (id, business_id, party_id, side, ledger_account_id, created_at)
+       SELECT lower(hex(randomblob(16))), p.business_id, p.id, p.kind, p.ledger_account_id, ?
+       FROM parties p
+       JOIN ledger_accounts la ON la.id = p.ledger_account_id
+       WHERE la.kind = CASE p.kind WHEN 'customer' THEN 'receivable' ELSE 'payable' END`,
+    )
+    .run(at);
+  if (Number(accounts.changes) > 0)
+    applied.push(`backfill party_accounts (+${Number(accounts.changes)})`);
+
+  // Every place field stays NULL and every contact stays unreviewed. Nothing is
+  // extracted from an address string.
+  applied.push("leave city unreviewed; no city parsed from an address");
+}
+
+/**
+ * v17 — problem reports.
+ *
+ * Additive: one table, four indexes and three immutability guards, created by
+ * the same idempotent schema script. No ledger row, amount, session or existing
+ * report is rewritten. The table is empty when it appears, so nothing is
+ * backfilled and no history is guessed.
+ */
+function applyV17(db: DatabaseSync, applied: string[]): void {
+  db.exec(SCHEMA_SQL);
+  applied.push("create v17 problem reports and their indexes");
+}
+
+/**
+ * v18 — optional screenshot attachments and submission tokens.
+ *
+ * Additive: one optional column on `problem_reports`, one partial unique index,
+ * one attachment table, its index and four tenant/immutability guards. Existing
+ * reports keep a NULL token and no attachment. No report, audit row, ledger row
+ * or amount is rewritten.
+ *
+ * The column is added before the schema script runs, because the script creates
+ * an index on it and `CREATE INDEX` cannot wait for a later repair on SQLite.
+ */
+function applyV18(db: DatabaseSync, applied: string[]): void {
+  if (
+    hasColumn(db, "problem_reports", "report_id") &&
+    !hasColumn(db, "problem_reports", "submission_id")
+  ) {
+    db.exec(
+      `ALTER TABLE problem_reports ADD COLUMN submission_id TEXT
+       CHECK (submission_id IS NULL OR length(submission_id) BETWEEN 16 AND 64)`,
+    );
+    applied.push("alter table problem_reports add column submission_id");
+  }
+  db.exec(SCHEMA_SQL);
+  applied.push("create v18 problem report attachments and submission token index");
+}
+
+/**
+ * v19 — one confirmation at a time per bank message.
+ *
+ * Additive: one claim table, its index and its tenant guard, created by the
+ * same idempotent schema script. No message, ledger row, amount or verification
+ * status is rewritten. The table starts empty, so nothing is backfilled.
+ */
+function applyV19(db: DatabaseSync, applied: string[]): void {
+  db.exec(SCHEMA_SQL);
+  applied.push("create v19 SMS event confirmation claims");
+}
+
 export function migrateDatabase(db: DatabaseSync, options: MigrateOptions): MigrationResult {
   const current = Number(
     (db.prepare(`PRAGMA user_version`).get() as { user_version: number }).user_version ?? 0,
@@ -547,6 +745,17 @@ export function migrateDatabase(db: DatabaseSync, options: MigrateOptions): Migr
     if (current < 6) applyV6(db, applied);
     if (current < 7) applyV7(db, applied);
     if (current < 8) applyV8(db, applied);
+    if (current < 9) applyV9(db, applied);
+    if (current < 10) applyV10(db, applied);
+    if (current < 11) applyV11(db, applied);
+    if (current < 12) applyV12(db, applied);
+    if (current < 13) applyV13(db, applied);
+    if (current < 14) applyV14(db, applied);
+    if (current < 15) applyV15(db, applied);
+    if (current < 16) applyV16(db, applied);
+    if (current < 17) applyV17(db, applied);
+    if (current < 18) applyV18(db, applied);
+    if (current < 19) applyV19(db, applied);
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     db.exec("COMMIT");
   } catch (error) {

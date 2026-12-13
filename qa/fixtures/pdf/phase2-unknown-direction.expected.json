@@ -1,0 +1,13 @@
+{
+  "bank": "Synthetic Bank E",
+  "account": "XX7890",
+  "file": "phase2-unknown-direction.pdf",
+  "verified": true,
+  "openingBalance": null,
+  "closingBalance": null,
+  "rows": [
+    { "date": "10/04/2026", "direction": null, "amount": "1,500.00", "balance": null, "narration": "RAVI KUMAR" },
+    { "date": "11/04/2026", "direction": null, "amount": "700.00", "balance": null, "narration": "SUPPLIER PAYMENT" },
+    { "date": "12/04/2026", "direction": null, "amount": "25.00", "balance": null, "narration": "BANK CHARGE" }
+  ]
+}

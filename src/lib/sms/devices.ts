@@ -9,6 +9,8 @@
  * the next upload, without touching the ledger.
  */
 
+import "server-only";
+
 import { all, newId, nowIso, one, run } from "../db";
 import { insertAudit } from "../db/events";
 import { can, isRole, type Role } from "../auth/permissions";

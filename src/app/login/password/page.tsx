@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AuthMethodBar } from "@/components/auth-method-bar";
 import { LoginForm } from "@/components/login-form";
-import { BrandMark } from "@/components/brand-mark";
+import { HomeLogo } from "@/components/home-logo";
 import { getWorkspace } from "@/lib/auth/context";
 import { getTranslator } from "@/lib/i18n";
 import { getLocale } from "@/lib/workspace";
@@ -30,20 +32,29 @@ export default async function PasswordLoginPage({
   return (
     <main className="grid min-h-dvh place-items-center bg-paper px-4 py-8">
       <div className="w-full max-w-[400px]">
-        <div className="mb-6 flex items-center gap-2.5">
-          <BrandMark className="size-9" />
+        <HomeLogo
+          label={t("nav.goHome")}
+          className="mb-6 inline-flex items-center gap-2.5"
+          markClassName="size-9"
+        >
           <p className="font-display text-[19px] leading-tight text-ink">{PRODUCT_NAME}</p>
-        </div>
+        </HomeLogo>
 
         <div className="panel px-5 py-6 sm:px-6">
-          <h1 className="font-display text-[24px] leading-tight text-ink">{t("auth.title")}</h1>
+          <AuthMethodBar locale={locale} active="email" next={next} />
+
+          <h1 className="mt-5 font-display text-[24px] leading-tight text-ink">{t("auth.title")}</h1>
           <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-soft">{t("auth.subtitle")}</p>
           <LoginForm locale={locale} next={next} />
-          <div className="mt-5 border-t border-line pt-4 text-center">
-            <a href="/login" className="text-[12px] text-brand underline-offset-4 hover:underline">
-              {t("auth.phoneTitle")}
-            </a>
-          </div>
+          <p className="mt-5 border-t border-line pt-4 text-[12px] leading-relaxed text-ink-soft">
+            {t("auth.emailSignupHint")}{" "}
+            <Link
+              href={`/login${next && next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`}
+              className="text-brand underline-offset-4 hover:underline"
+            >
+              {t("auth.usePhone")}
+            </Link>
+          </p>
         </div>
       </div>
     </main>

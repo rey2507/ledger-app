@@ -334,8 +334,8 @@ export default async function SmsPage({
         <p className="mt-1 text-[11px] text-muted">{t("sms.notice.policy")}</p>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-12">
-        <div className="min-w-0 space-y-5 lg:col-span-5">
+      <div className="grid gap-5">
+        <div className="min-w-0 space-y-5">
           <Panel title={t("sms.devices.title")} hint={t("sms.devices.hint")}>
             {canManage && (
               <div className="mb-4 rounded-field border border-line bg-canvas p-3">
@@ -441,7 +441,7 @@ export default async function SmsPage({
           </Panel>
         </div>
 
-        <div className="min-w-0 space-y-5 lg:col-span-7">
+        <div className="min-w-0 space-y-5">
           <Panel title={t("sms.review.title")} hint={t("sms.review.hint")}>
             {!canWrite ? (
               <p className="text-[12px] text-muted">{t("sms.error.forbidden")}</p>
@@ -472,47 +472,39 @@ export default async function SmsPage({
         {recent.length === 0 ? (
           <p className="text-[12px] text-muted">{t("sms.recent.empty")}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-[12px]">
-              <thead className="text-[10px] uppercase tracking-[0.06em] text-muted">
-                <tr>
-                  <th className="py-1 pr-3 font-medium">{t("sms.recent.when")}</th>
-                  <th className="py-1 pr-3 font-medium">{t("sms.recent.what")}</th>
-                  <th className="py-1 pr-3 text-right font-medium">{t("sms.recent.amount")}</th>
-                  <th className="py-1 pr-3 font-medium">{t("sms.recent.status")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recent.map((event) => (
-                  <tr key={event.id} className="border-t border-line align-top">
-                    <td className="py-2 pr-3 whitespace-nowrap text-muted">
-                      {formatDate(event.received_at, locale, "short", business.timezone)}
-                    </td>
-                    <td className="py-2 pr-3">
-                      <p className="text-ink">
-                        {event.counterparty_name ?? event.bank_code ?? event.sender}
-                        {event.upi_reference ? ` · ${event.upi_reference}` : ""}
-                      </p>
-                      <p className="text-[11px] text-muted">
-                        {event.sender} · {event.confidence_band} · {Math.round(Number(event.confidence) * 100)}%
-                      </p>
-                    </td>
-                    <td className="nums py-2 pr-3 text-right whitespace-nowrap">
-                      {event.amount_minor ? formatMoney(event.amount_minor, locale) : "—"}
-                      {event.direction && (
-                        <span className={event.direction === "credit" ? " text-positive" : " text-negative"}>
-                          {event.direction === "credit" ? " ↓" : " ↑"}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-2 pr-3">
-                      <Badge tone={statusTone(event.status)}>{t(STATUS_KEY[event.status])}</Badge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="divide-y divide-line">
+            {recent.map((event) => (
+              <li key={event.id} className="py-2.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 truncate text-[12.5px] text-ink">
+                    {event.counterparty_name ?? event.bank_code ?? event.sender}
+                  </p>
+                  <span className="nums shrink-0 whitespace-nowrap text-[12.5px] font-medium">
+                    {event.amount_minor ? formatMoney(event.amount_minor, locale) : "—"}
+                    {event.direction && (
+                      <span className={event.direction === "credit" ? " text-positive" : " text-negative"}>
+                        {event.direction === "credit" ? " ↓" : " ↑"}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] text-ink-faint">
+                  <span className="whitespace-nowrap">
+                    {formatDate(event.received_at, locale, "short", business.timezone)}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>{event.sender}</span>
+                  {event.upi_reference && (
+                    <span className="truncate font-mono">{event.upi_reference}</span>
+                  )}
+                  <span>
+                    {event.confidence_band} · {Math.round(Number(event.confidence) * 100)}%
+                  </span>
+                  <Badge tone={statusTone(event.status)}>{t(STATUS_KEY[event.status])}</Badge>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </Panel>
     </div>

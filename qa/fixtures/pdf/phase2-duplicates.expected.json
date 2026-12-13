@@ -1,0 +1,13 @@
+{
+  "bank": "Synthetic Bank C",
+  "account": "XX9012",
+  "file": "phase2-duplicates.pdf",
+  "verified": true,
+  "openingBalance": "5,000.00",
+  "closingBalance": "6,500.00",
+  "rows": [
+    { "date": "05/04/2026", "direction": "credit", "amount": "500.00", "balance": "5,500.00", "reference": "900000111222", "narration": "UPI/RAVI KUMAR" },
+    { "date": "05/04/2026", "direction": "credit", "amount": "500.00", "balance": "6,000.00", "reference": "900000111222", "narration": "UPI/RAVI KUMAR" },
+    { "date": "05/04/2026", "direction": "credit", "amount": "500.00", "balance": "6,500.00", "reference": "900000999888", "narration": "UPI/PRIYA" }
+  ]
+}

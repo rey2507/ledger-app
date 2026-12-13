@@ -1,5 +1,5 @@
 /**
- * Linking a previously recorded SMS payment to an imported bank statement line.
+ * Linking a recorded SMS payment to an imported bank statement line.
  *
  * This is the anti-duplication seam. When a statement later contains the payment
  * that a bank SMS already produced, the statement flow must reconcile that entry
@@ -7,10 +7,16 @@
  * was actually recorded from the SMS, for the same direction and amount, and it
  * never promotes SMS evidence on its own — the statement's own
  * `recordReconciledEvidence` call does that.
+ *
+ * A message that is still waiting for review is handled by `dedup.ts`: it has no
+ * entry yet, so a statement line that matches it becomes the entry and the
+ * message is linked to that entry.
  */
 
-import { all, nowIso, run } from "../db";
-import { insertAudit } from "../db/events";
+import "server-only";
+
+import { all } from "../db";
+import { linkPendingSmsEvent, markRecordedSmsReconciled } from "./dedup";
 
 function shiftDate(value: string, days: number): string {
   const date = new Date(`${value}T00:00:00Z`);
@@ -78,6 +84,14 @@ export async function findSmsTransactionForStatement(input: {
   return null;
 }
 
+/**
+ * Links an SMS event to the entry an imported line just confirmed.
+ *
+ * A message that is still waiting for review is linked too: the line already
+ * posted the payment, so the message must never be able to post it again. The
+ * update is conditional on the message having no entry and a waiting status, so
+ * a confirmed or dismissed message is never rewritten.
+ */
 export async function markSmsEventReconciled(input: {
   businessId: string;
   eventId: string;
@@ -85,20 +99,24 @@ export async function markSmsEventReconciled(input: {
   statementLineId: string;
   actor: string;
 }): Promise<void> {
-  const at = nowIso();
-  await run(
-    `UPDATE sms_events
-     SET status = 'reconciled', transaction_id = ?, reconciled_at = ?, updated_at = ?
-     WHERE id = ? AND business_id = ? AND status = 'recorded'`,
-    [input.transactionId, at, at, input.eventId, input.businessId],
-  );
-  await insertAudit(
-    input.businessId,
-    "sms_event",
-    input.eventId,
-    "sms_reconciled_to_statement",
-    input.actor,
-    "A bank statement confirmed the payment first detected by SMS",
-    { transactionId: input.transactionId, statementLineId: input.statementLineId },
-  );
+  // A message that already posted its own entry is only marked confirmed. A
+  // message still waiting for review takes the entry this line produced.
+  if (
+    await markRecordedSmsReconciled({
+      businessId: input.businessId,
+      actor: input.actor,
+      eventId: input.eventId,
+      transactionId: input.transactionId,
+      statementLineId: input.statementLineId,
+    })
+  ) {
+    return;
+  }
+  await linkPendingSmsEvent({
+    businessId: input.businessId,
+    actor: input.actor,
+    eventId: input.eventId,
+    transactionId: input.transactionId,
+    statementLineId: input.statementLineId,
+  });
 }

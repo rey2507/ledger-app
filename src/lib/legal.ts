@@ -198,7 +198,7 @@ const PRIVACY: LegalDocument = {
             "Sign you in and keep your session secure.",
             "Keep your books: post entries, and calculate balances, outstanding amounts, summaries and reports.",
             "Show how each entry was recorded, what evidence is attached, and whether it has been reconciled.",
-            "Answer your questions in the assistant. Answers are calculated inside the app from your own records. This version does not send your records to an external AI provider.",
+            "Answer your questions in Ledger AI. Every figure is calculated inside the app from your own records. When wording help is available, a short set of calculated totals and a few names may be sent to our AI provider; your full ledger, files and voice audio are not sent.",
             "Show the people and devices with access to a workspace, and let an owner manage them.",
             "Protect the service: prevent abuse, apply rate limits, investigate errors and keep an audit trail.",
             "Meet legal obligations and enforce our terms.",
@@ -523,7 +523,7 @@ const TERMS: LegalDocument = {
       blocks: [
         {
           kind: "paragraph",
-          text: "The assistant answers questions by reading your own ledger. In this version it is a rules-based reader of your records; it does not call an external AI model. Its answers can be incomplete or out of date if the underlying records are.",
+                      text: "Ledger AI answers questions by reading your own ledger. The figures come from fixed calculations; a language model may only put those figures into words, and a reply that contains a figure we did not calculate is replaced by the plain answer. Voice recognition and speech are provided by your browser, not by Ledger App. Answers can be incomplete or out of date if the underlying records are.",
         },
         {
           kind: "paragraph",

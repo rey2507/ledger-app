@@ -1,0 +1,19 @@
+{
+  "measuredAt": "2026-12-05T11:05:46.534Z",
+  "dataset": {
+    "statementLines": 100000,
+    "distinctVpas": 20000
+  },
+  "discoveryQuery": {
+    "withoutIndexMs": 145.51,
+    "withIndexMs": 96,
+    "improvementPercent": 34,
+    "planWithout": "SEARCH statement_lines USING INDEX sqlite_autoindex_statement_lines_2 (business_id=?); USE TEMP B-TREE FOR GROUP BY; USE TEMP B-TREE FOR ORDER BY",
+    "planWith": "SEARCH statement_lines USING INDEX idx_statement_lines_vpa (business_id=? AND counterparty_vpa>?); USE TEMP B-TREE FOR ORDER BY"
+  },
+  "clientJavaScript": {
+    "files": 28,
+    "totalBytes": 814384,
+    "totalKb": 795.3
+  }
+}

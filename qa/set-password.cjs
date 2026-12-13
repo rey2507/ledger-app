@@ -20,7 +20,7 @@ if (!email) {
 }
 
 const { one, run } = require(path.join(ROOT, "src/lib/db/index.ts"));
-const { hashPassword, generatePassword, MIN_PASSWORD_LENGTH } = require(
+const { hashPassword, generatePassword, validatePassword } = require(
   path.join(ROOT, "src/lib/auth/password.ts"),
 );
 
@@ -31,8 +31,10 @@ if (!password) {
   generated = true;
 }
 
-if (password.length < MIN_PASSWORD_LENGTH) {
-  console.error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+const policy = validatePassword(password);
+if (!policy.ok) {
+  console.error(`Password does not meet the policy (${policy.reason}).`);
+  console.error("Use 8 to 128 characters with uppercase, lowercase, a number and a symbol.");
   process.exit(2);
 }
 

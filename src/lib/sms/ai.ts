@@ -16,6 +16,8 @@
  * contains the sender's full inbox, a device token, or the business's ledger.
  */
 
+import "server-only";
+
 import type { ParsedSms } from "./parse";
 import { normaliseMerchantName } from "./parse";
 

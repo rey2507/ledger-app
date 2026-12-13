@@ -1,4 +1,6 @@
-import { all, one, type SqlParam } from "../db";
+import "server-only";
+
+import { all, one, type ReadQuery, type SqlParam } from "../db";
 import { PAYMENT_METHODS, VERIFICATION_STATUSES, isEditableTxType, isPaymentMethod, isVerificationStatus, type PaymentMethod, type TxType, type VerificationStatus } from "../domain";
 
 export interface TxListRow {
@@ -118,32 +120,66 @@ export function buildTxWhere(businessId: string, filters: TxFilters): BuiltQuery
   return { where: `WHERE ${clauses.join(" AND ")}`, params };
 }
 
-export async function listTransactions(
+export interface TxPage {
+  rows: TxListRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/**
+ * The count and the page of rows, as queries.
+ *
+ * Both are independent, so a screen can send them in one database batch with
+ * its other reads instead of paying three round trips for one page.
+ */
+export function transactionsQueries(
   businessId: string,
   filters: TxFilters,
-): Promise<{ rows: TxListRow[]; total: number; page: number; pageSize: number }> {
+): { total: ReadQuery; rows: ReadQuery } {
   const pageSize = Math.min(Math.max(filters.pageSize ?? 25, 5), 100);
   const page = Math.max(filters.page ?? 1, 1);
   const { where, params } = buildTxWhere(businessId, filters);
 
-  const total = Number(
-    (await one<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM transactions t
+  return {
+    total: {
+      params,
+      sql: `SELECT COUNT(*) AS n FROM transactions t
        LEFT JOIN parties p ON p.id = t.party_id
        LEFT JOIN categories c ON c.id = t.category_id
        ${where}`,
-      params,
-    ))?.n ?? 0,
-  );
-
-  const rows = await all<TxListRow>(
-    `${LIST_SELECT} ${where}
+    },
+    rows: {
+      params: [...params, pageSize, (page - 1) * pageSize],
+      sql: `${LIST_SELECT} ${where}
      ORDER BY t.business_date DESC, t.occurred_at DESC, t.created_at DESC
      LIMIT ? OFFSET ?`,
-    [...params, pageSize, (page - 1) * pageSize],
-  );
+    },
+  };
+}
 
-  return { rows, total, page, pageSize };
+/** Builds the page from the two row sets. No query runs here. */
+export function transactionsPageFromRows(
+  filters: TxFilters,
+  totalRow: Record<string, unknown> | undefined,
+  rows: Record<string, unknown>[],
+): TxPage {
+  return {
+    rows: rows as unknown as TxListRow[],
+    total: Number(totalRow?.n ?? 0),
+    page: Math.max(filters.page ?? 1, 1),
+    pageSize: Math.min(Math.max(filters.pageSize ?? 25, 5), 100),
+  };
+}
+
+export async function listTransactions(
+  businessId: string,
+  filters: TxFilters,
+): Promise<TxPage> {
+  const queries = transactionsQueries(businessId, filters);
+  const total = Number((await one<{ n: number }>(queries.total.sql, queries.total.params))?.n ?? 0);
+  const rows = await all<TxListRow>(queries.rows.sql, queries.rows.params ?? []);
+  return { rows, total, page: Math.max(filters.page ?? 1, 1), pageSize: Math.min(Math.max(filters.pageSize ?? 25, 5), 100) };
 }
 
 export async function listTransactionsForParty(

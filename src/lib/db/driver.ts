@@ -1,4 +1,6 @@
-import { SCHEMA_SQL } from "./schema";
+import "server-only";
+
+import { SCHEMA_SQL, schemaColumns, schemaFingerprint } from "./schema";
 
 /**
  * Storage drivers.
@@ -38,6 +40,16 @@ export interface Driver {
   exec(sql: string): Promise<void>;
   /** Executes every statement in one atomic unit, in order. */
   batch(statements: Statement[]): Promise<void>;
+  /**
+   * Runs several independent reads and returns their row sets, in order.
+   *
+   * This exists to save round trips, not to change any result: every statement
+   * is the same SQL with the same parameters. On D1 one `batch()` call sends
+   * them all in a single request and evaluates them in one transaction, so the
+   * screen waits once instead of once per read. The statements must be
+   * independent — nothing here may depend on a value another statement returns.
+   */
+  readBatch(statements: Statement[]): Promise<Record<string, unknown>[][]>;
 }
 
 /** Minimal structural D1 types: no extra dependency, no `any` at the call site. */
@@ -95,33 +107,61 @@ class D1Driver implements Driver {
    * endpoint). A single indexed read is enough to know the schema is already
    * there.
    */
-  private static readonly SCHEMA_VERSION = "8";
+  // Kept in step with migrate.ts by hand: importing that module here would pull
+  // node:fs into the Worker bundle, which is exactly what this driver exists to
+  // avoid. A bump in migrate.ts must be mirrored in this string.
+  private static readonly SCHEMA_VERSION = "19";
 
-  private async readVersion(): Promise<number | null> {
+  /**
+   * Fingerprint of the schema text this build ships.
+   *
+   * The version string alone is not enough to know a deployed database is
+   * current: v16 gained a table and four columns inside the version that had
+   * already shipped, so the stored "16" said "up to date" while the database
+   * was missing `parties.city`. Comparing this fingerprint makes such a change
+   * impossible to miss, without a second list to keep in step.
+   */
+  private static readonly SCHEMA_FINGERPRINT = schemaFingerprint();
+
+  private async readStoredSchema(): Promise<{ version: number | null; fingerprint: string | null }> {
     try {
-      const row = await this.db
-        .prepare(`SELECT value FROM schema_meta WHERE key = 'version'`)
-        .first<{ value: string }>();
-      return row?.value === undefined ? null : Number(row.value);
+      const result = await this.db
+        .prepare(`SELECT key, value FROM schema_meta WHERE key IN ('version', 'schema_fingerprint')`)
+        .all<{ key: string; value: string }>();
+      const stored = new Map((result.results ?? []).map((row) => [row.key, row.value]));
+      const version = stored.get("version");
+      return {
+        version: version === undefined ? null : Number(version),
+        fingerprint: stored.get("schema_fingerprint") ?? null,
+      };
     } catch (error) {
       // Only "the table does not exist yet" means "initialise"; anything else
       // (busy, network) must not be mistaken for a reason to replay the DDL.
       const message = error instanceof Error ? error.message : String(error);
-      if (/no such table/i.test(message)) return null;
+      if (/no such table/i.test(message)) return { version: null, fingerprint: null };
       throw error;
     }
   }
 
   private async initialise(): Promise<void> {
-    const version = await this.readVersion();
-    if (version !== null && version >= Number(D1Driver.SCHEMA_VERSION)) return;
+    const stored = await this.readStoredSchema();
+    const versionReady =
+      stored.version !== null && stored.version >= Number(D1Driver.SCHEMA_VERSION);
+    if (versionReady && stored.fingerprint === D1Driver.SCHEMA_FINGERPRINT) return;
+
+    // A table that already existed gets nothing from `CREATE TABLE IF NOT
+    // EXISTS`. Add columns first: v18 creates an index on `submission_id`, and
+    // that index would fail if the column were still missing when the schema
+    // batch ran. A missing table is skipped here and created by the batch below.
+    await this.addMissingColumns();
 
     // D1's `exec()` parses its input line by line, so a multi-line CREATE TABLE
     // or a trigger body cannot be sent as one string. The schema is split into
     // complete statements here and created in a single atomic batch; every
     // object is IF NOT EXISTS, so a replay is harmless if two isolates race.
-    const statements = splitSqlStatements(SCHEMA_SQL).map((sql) => this.db.prepare(sql));
-    statements.push(
+    await this.db.batch(splitSqlStatements(SCHEMA_SQL).map((sql) => this.db.prepare(sql)));
+
+    await this.db.batch([
       this.db
         // An upsert, not INSERT OR IGNORE: after a schema bump the stored
         // version must actually move, or every isolate would replay the DDL.
@@ -130,8 +170,54 @@ class D1Driver implements Driver {
            ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
         )
         .bind(D1Driver.SCHEMA_VERSION),
-    );
-    await this.db.batch(statements);
+      this.db
+        .prepare(
+          `INSERT INTO schema_meta (key, value) VALUES ('schema_fingerprint', ?)
+           ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+        )
+        .bind(D1Driver.SCHEMA_FINGERPRINT),
+    ]);
+  }
+
+  /**
+   * Adds the columns `SCHEMA_SQL` declares that this database does not have.
+   *
+   * `CREATE TABLE IF NOT EXISTS` never changes an existing table, so without
+   * this step a deployed database keeps the shape it was born with. Only the
+   * column's own definition is reused, and only for columns that PRAGMA reports
+   * as missing, so a replay cannot duplicate or rewrite anything.
+   */
+  private async addMissingColumns(): Promise<void> {
+    const expected = new Map<string, { column: string; definition: string }[]>();
+    for (const entry of schemaColumns()) {
+      const list = expected.get(entry.table) ?? [];
+      list.push({ column: entry.column, definition: entry.definition });
+      expected.set(entry.table, list);
+    }
+
+    const additions: D1PreparedStatement[] = [];
+    for (const [table, columns] of expected) {
+      let present: Set<string>;
+      try {
+        const info = await this.db.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>();
+        present = new Set((info.results ?? []).map((row) => row.name));
+      } catch {
+        // No such table: the CREATE batch above either made it or failed loudly.
+        continue;
+      }
+      // PRAGMA table_info on a missing table returns no rows instead of throwing.
+      // Treat that exactly like a missing table; otherwise the first boot would
+      // try to ALTER tables that the CREATE batch has not run yet.
+      if (present.size === 0) continue;
+      for (const column of columns) {
+        if (present.has(column.column)) continue;
+        additions.push(
+          this.db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column.column} ${column.definition}`),
+        );
+      }
+    }
+
+    if (additions.length > 0) await this.db.batch(additions);
   }
 
   private statement(sql: string, params: SqlParam[]): D1PreparedStatement {
@@ -168,6 +254,16 @@ class D1Driver implements Driver {
     // query against the per-invocation limit.
     await this.db.batch(statements.map((entry) => this.statement(entry.sql, entry.params)));
   }
+
+  async readBatch(statements: Statement[]): Promise<Record<string, unknown>[][]> {
+    await this.ensureSchema();
+    if (statements.length === 0) return [];
+    // D1 evaluates a batch in order inside one transaction, so reads batched
+    // here all see the same snapshot. That is stricter than several separate
+    // requests, never weaker.
+    const results = await this.db.batch(statements.map((entry) => this.statement(entry.sql, entry.params)));
+    return results.map((result) => (result as D1Result<Record<string, unknown>>)?.results ?? []);
+  }
 }
 
 /**
@@ -175,36 +271,75 @@ class D1Driver implements Driver {
  * statement at a time.
  *
  * Trigger bodies are the only reason this is not a plain `split(";")`: a trigger
- * contains its own `;`-terminated statements between BEGIN and END, and splitting
- * there would produce invalid SQL.
+ * holds its own `;`-terminated statements between BEGIN and END. The earlier
+ * version of this function decided a trigger had ended by looking for a line
+ * that was exactly `END;`. A trigger written on one line — `BEGIN SELECT ...;
+ * END;` — never matched, so everything after it was glued into one statement.
+ * On the local SQLite shim `prepare()` runs only the first statement of such a
+ * string, which silently skipped whole tables. This version tracks quotes,
+ * comments and the trigger keyword itself, so every statement is returned
+ * exactly once.
  */
 export function splitSqlStatements(script: string): string[] {
   const statements: string[] = [];
-  let buffer: string[] = [];
-  let inTrigger = false;
+  let current = "";
+  let quote: string | null = null;
+  let comment = false;
+  let trigger = false;
+  let word = "";
+  let words: string[] = [];
+  let lastWord = "";
 
   const flush = () => {
-    const statement = buffer.join("\n").trim();
+    const statement = current.trim();
     if (statement.replace(/[\s;]/g, "").length > 0) statements.push(statement);
-    buffer = [];
+    current = "";
+    trigger = false;
+    word = "";
+    words = [];
+    lastWord = "";
   };
 
-  for (const raw of script.split("\n")) {
-    const line = raw.trim();
-    if (!line || line.startsWith("--")) continue;
-    buffer.push(raw);
+  for (let index = 0; index < script.length; index += 1) {
+    const char = script[index];
 
-    const upper = line.toUpperCase();
-    if (upper.startsWith("CREATE TRIGGER")) inTrigger = true;
-
-    if (inTrigger) {
-      if (upper === "END;") {
-        flush();
-        inTrigger = false;
-      }
-    } else if (line.endsWith(";")) {
-      flush();
+    if (comment) {
+      current += char;
+      if (char === "\n") comment = false;
+      continue;
     }
+    if (quote) {
+      current += char;
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "-" && script[index + 1] === "-") {
+      comment = true;
+      current += char;
+      continue;
+    }
+    if (char === "'" || char === '"' || char === "`") {
+      quote = char;
+      current += char;
+      word = "";
+      continue;
+    }
+
+    if (/[A-Za-z_]/.test(char)) {
+      word += char;
+    } else if (word) {
+      lastWord = word.toUpperCase();
+      words = [...words, lastWord].slice(0, 3);
+      // Only a CREATE TRIGGER statement has a body that must not be split.
+      if (words[0] === "CREATE" && words[1] === "TRIGGER") trigger = true;
+      word = "";
+    }
+
+    current += char;
+
+    // A `;` ends the statement — except inside a trigger body, where only the
+    // END that closes it does.
+    if (char === ";" && (!trigger || lastWord === "END")) flush();
   }
 
   flush();
@@ -266,6 +401,21 @@ class SqliteDriver implements Driver {
     this.db.exec(sql);
   }
 
+  async readBatch(statements: Statement[]): Promise<Record<string, unknown>[][]> {
+    const rows: Record<string, unknown>[][] = [];
+    for (const entry of statements) {
+      // Copy the null-prototype rows, exactly as `all()` does, so the caller
+      // gets the same shape either way.
+      rows.push(
+        this.db
+          .prepare(entry.sql)
+          .all(...(entry.params as never[]))
+          .map((row) => ({ ...(row as Record<string, unknown>) })),
+      );
+    }
+    return rows;
+  }
+
   async batch(statements: Statement[]): Promise<void> {
     if (statements.length === 0) return;
     this.db.exec("BEGIN IMMEDIATE");
@@ -285,6 +435,26 @@ class SqliteDriver implements Driver {
   }
 }
 
+function addMissingSqliteColumns(db: import("node:sqlite").DatabaseSync): void {
+  const expected = new Map<string, { column: string; definition: string }[]>();
+  for (const entry of schemaColumns()) {
+    const list = expected.get(entry.table) ?? [];
+    list.push({ column: entry.column, definition: entry.definition });
+    expected.set(entry.table, list);
+  }
+
+  for (const [table, columns] of expected) {
+    const info = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    // A missing table is created by SCHEMA_SQL below; do not ALTER it first.
+    if (info.length === 0) continue;
+    const present = new Set(info.map((row) => row.name));
+    for (const column of columns) {
+      if (present.has(column.column)) continue;
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column.column} ${column.definition}`);
+    }
+  }
+}
+
 export async function openSqliteDriver(
   paths: SqlitePaths,
   log: (message: string) => void = () => {},
@@ -297,6 +467,10 @@ export async function openSqliteDriver(
 
   const db = new sqlite.DatabaseSync(paths.dbPath);
   db.exec(SQLITE_PRAGMAS);
+  // Existing tables may be a version behind. Add their missing columns before
+  // SCHEMA_SQL runs: v18 creates an index on problem_reports.submission_id, and
+  // that index must not be evaluated against an un-migrated table.
+  addMissingSqliteColumns(db);
   // Tables first (idempotent), then versioned migrations for existing files.
   db.exec(SCHEMA_SQL);
   const migration = migrateDatabase(db, { dbPath: paths.dbPath, backupDir: paths.backupDir, log });

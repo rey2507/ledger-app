@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { cn } from "@/lib/format";
 import { formatDate, getTranslator, type Locale } from "@/lib/i18n";
-import { METHOD_LABELS, TX_META, type PaymentMethod, type TxType } from "@/lib/domain";
+import { METHOD_LABELS, TX_META, isCreditType, type PaymentMethod, type TxType } from "@/lib/domain";
 import { formatMoney } from "@/lib/money";
 import type { TxListRow } from "@/lib/queries/transactions";
-import { Icon } from "./icons";
-import { TypeTag, VerificationBadge } from "./ui";
+import { Icon, type IconName } from "./icons";
+import { TransactionState } from "./ui";
 
 function directionOf(type: TxType) {
   return TX_META[type]?.direction ?? "neutral";
@@ -16,10 +16,107 @@ function amountText(row: TxListRow, locale: Locale) {
   return `${direction === "in" ? "+" : direction === "out" ? "−" : ""}${formatMoney(row.amount_minor, locale)}`;
 }
 
+function directionIcon(type: TxType): IconName {
+  const direction = directionOf(type);
+  if (direction === "in") return "moneyIn";
+  if (direction === "out") return "moneyOut";
+  return type === "transfer" ? "transfer" : "reverse";
+}
+
 /**
- * Phone: stacked cards, one movement per line, amount aligned right.
- * Tablet: compact table (date, details, amount, verification).
- * Desktop: full ledger table with type and account.
+ * One movement in a list.
+ *
+ * A tap-sized row with the amount on the reading edge, the person and date
+ * underneath, and the evidence state visible without opening anything. The
+ * state badge is the same component everywhere, so an unverified entry can
+ * never look like a confirmed payment on one screen and not another.
+ */
+export function TransactionRow({
+  row,
+  locale,
+}: {
+  row: TxListRow;
+  locale: Locale;
+  showType?: boolean;
+  showAccount?: boolean;
+}) {
+  const t = getTranslator(locale);
+  const direction = directionOf(row.type);
+  const method = row.method ? (METHOD_LABELS[row.method as PaymentMethod] ?? row.method) : null;
+  const due = isCreditType(row.type) && row.due_date ? row.due_date : null;
+
+  return (
+    <Link
+      href={`/transactions/${row.id}`}
+      className="group flex items-start gap-3 px-4 py-3 transition-colors hover:bg-paper/50 active:bg-paper/70 sm:px-5"
+    >
+      <span
+        className={cn(
+          "mt-0.5 grid size-9 shrink-0 place-items-center rounded-full",
+          direction === "in" && "bg-positive-soft text-positive",
+          direction === "out" && "bg-negative-soft text-negative",
+          direction === "neutral" && "bg-sunken text-ink-soft",
+        )}
+      >
+        <Icon name={directionIcon(row.type)} className="size-[17px]" />
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <p
+          className={cn(
+            "truncate text-[13.5px] font-medium leading-snug text-ink",
+            row.status === "reversed" && "text-ink-faint line-through decoration-line-strong",
+          )}
+        >
+          {row.description}
+        </p>
+        <p className="mt-0.5 truncate text-[11.5px] text-ink-faint">
+          {row.party_name ?? row.category_name ?? t(`type.${row.type}`)}
+          <span aria-hidden="true"> · </span>
+          {formatDate(row.business_date, locale, "short")}
+          {method ? ` · ${method}` : ""}
+        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <TransactionState
+            status={row.status}
+            verification={row.verification_status}
+            locale={locale}
+          />
+          {row.status === "reversed" && (
+            <span className="rounded-full border border-line bg-surface px-2 py-[2px] text-[10.5px] text-ink-soft">
+              {t(`type.${row.type}`)}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="shrink-0 text-end">
+        <p
+          className={cn(
+            "money whitespace-nowrap text-[13.5px] font-medium",
+            direction === "in" && "text-positive",
+            direction === "out" && "text-negative",
+            direction === "neutral" && "text-ink-soft",
+            row.status === "reversed" && "text-ink-faint",
+          )}
+        >
+          {amountText(row, locale)}
+        </p>
+        {due ? (
+          <p className="mt-0.5 whitespace-nowrap text-[10.5px] text-accent-ink">
+            {t("tx.dueShort", { date: formatDate(due, locale, "short") })}
+          </p>
+        ) : row.account_name ? (
+          <p className="mt-0.5 truncate text-[10.5px] text-ink-faint">{row.account_name}</p>
+        ) : null}
+      </div>
+    </Link>
+  );
+}
+
+/**
+ * Rows, one under the other, at every width. The account name and the evidence
+ * state travel with each row, so nothing needs a wider screen to be read.
  */
 export function TransactionList({
   rows,
@@ -32,179 +129,13 @@ export function TransactionList({
   showType?: boolean;
   showAccount?: boolean;
 }) {
-  const t = getTranslator(locale);
-
   return (
-    <>
-      <ul className="divide-y divide-line md:hidden">
-        {rows.map((row) => {
-          const direction = directionOf(row.type);
-          const method = row.method ? (METHOD_LABELS[row.method as PaymentMethod] ?? row.method) : null;
-          return (
-            <li key={row.id} className="relative">
-              <Link
-                href={`/transactions/${row.id}`}
-                className="flex items-start gap-3 px-4 py-3 transition-colors active:bg-paper"
-              >
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={cn(
-                      "truncate text-[13.5px] font-medium text-ink",
-                      row.status === "reversed" && "text-ink-faint",
-                    )}
-                  >
-                    {row.description}
-                  </p>
-                  <p className="mt-0.5 truncate text-[11.5px] text-ink-faint">
-                    {formatDate(row.business_date, locale, "short")}
-                    {row.party_name ? `, ${row.party_name}` : row.category_name ? `, ${row.category_name}` : ""}
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    {showType && <TypeTag type={row.type} locale={locale} />}
-                    <VerificationBadge status={row.verification_status} locale={locale} />
-                  </div>
-                </div>
-                <div className="shrink-0 text-end">
-                  <p
-                    className={cn(
-                      "nums whitespace-nowrap text-[13.5px] font-medium",
-                      direction === "in" && "text-positive",
-                      direction === "out" && "text-negative",
-                      direction === "neutral" && "text-ink-soft",
-                    )}
-                  >
-                    {amountText(row, locale)}
-                  </p>
-                  <p className="mt-0.5 truncate text-[10.5px] text-ink-faint">
-                    {method ?? row.account_name ?? "INR"}
-                  </p>
-                </div>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-
-      <div className="@container hidden w-full overflow-x-auto md:block">
-        <table className="rule-table w-full min-w-[440px] table-fixed">
-          <thead>
-            <tr>
-              <th scope="col" className="w-[92px]">
-                {t("tx.column.date")}
-              </th>
-              <th scope="col">{t("tx.column.details")}</th>
-              {showType && (
-                <th scope="col" className="hidden w-[140px] @4xl:table-cell">
-                  {t("tx.column.type")}
-                </th>
-              )}
-              {showAccount && (
-                <th scope="col" className="hidden w-[150px] @4xl:table-cell">
-                  {t("tx.column.account")}
-                </th>
-              )}
-              <th scope="col" className="w-[124px] text-end">
-                {t("tx.column.amount")}
-              </th>
-                              <th scope="col" className="w-[118px]">
-                  {t("tx.column.status")}
-                </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const meta = TX_META[row.type];
-              const direction = directionOf(row.type);
-              const method = row.method
-                ? (METHOD_LABELS[row.method as PaymentMethod] ?? row.method)
-                : null;
-              return (
-                <tr key={row.id} className="relative">
-                  <td className="align-top">
-                    <span className="block whitespace-nowrap text-[12.5px] text-ink-soft">
-                      {formatDate(row.business_date, locale, "short")}
-                    </span>
-                    <span className="mt-0.5 block text-[11px] text-ink-faint">
-                      {row.occurred_at.slice(11, 16)}
-                    </span>
-                  </td>
-                  <td className="min-w-0">
-                    <Link
-                      href={`/transactions/${row.id}`}
-                      className={cn(
-                        "block truncate text-[13.5px] font-medium text-ink after:absolute after:inset-0 after:content-['']",
-                        row.status === "reversed" && "text-ink-faint",
-                      )}
-                    >
-                      {row.description}
-                    </Link>
-                    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11.5px] text-ink-faint">
-                      {row.party_name ? (
-                        <span className="truncate">{row.party_name}</span>
-                      ) : row.category_name ? (
-                        <span className="truncate">{row.category_name}</span>
-                      ) : null}
-                      {row.reference_no && (
-                        <span className="border-s border-line ps-2 font-mono text-[10.5px] tracking-tight">
-                          {row.reference_no}
-                        </span>
-                      )}
-                    </span>
-                  </td>
-                  {showType && (
-                    <td className="hidden whitespace-nowrap text-[12.5px] text-ink-soft @4xl:table-cell">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span
-                          className={cn(
-                            "size-1.5 shrink-0 rounded-full",
-                            direction === "in" && "bg-positive",
-                            direction === "out" && "bg-negative",
-                            direction === "neutral" && "bg-accent",
-                          )}
-                        />
-                        {meta ? t(`type.${row.type}`) : row.type}
-                      </span>
-                    </td>
-                  )}
-                  {showAccount && (
-                    <td className="hidden text-[12.5px] text-ink-soft @4xl:table-cell">
-                      <span className="block truncate">
-                        {row.type === "transfer"
-                          ? `${row.account_name ?? ""} → ${row.counter_account_name ?? ""}`
-                          : (row.account_name ?? "—")}
-                      </span>
-                      <span className="mt-0.5 block text-[11px] text-ink-faint">{method ?? ""}</span>
-                    </td>
-                  )}
-                  <td className="text-end align-top">
-                    <span
-                      className={cn(
-                        "nums whitespace-nowrap text-[13px] font-medium",
-                        direction === "in" && "text-positive",
-                        direction === "out" && "text-negative",
-                        direction === "neutral" && "text-ink-soft",
-                      )}
-                    >
-                      {amountText(row, locale)}
-                    </span>
-                    <span className="mt-0.5 block text-[10.5px] text-ink-faint">
-                      {method ?? "INR"}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="flex flex-col items-start gap-1">
-                      <VerificationBadge status={row.verification_status} locale={locale} />
-                      {row.status === "reversed" && (
-                        <span className="text-[10.5px] text-ink-faint">{t("status.reversed")}</span>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </>
+    <ul className="divide-y divide-line">
+      {rows.map((row) => (
+        <li key={row.id}>
+          <TransactionRow row={row} locale={locale} showType={showType} showAccount={showAccount} />
+        </li>
+      ))}
+    </ul>
   );
 }

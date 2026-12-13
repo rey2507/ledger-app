@@ -1,45 +1,37 @@
 /**
- * Sign-in throttling.
+ * Sign-in and password-change throttling.
  *
- * A fixed window per email + address, held in memory. It is a speed bump, not a
- * distributed rate limiter: a multi-instance deployment needs a shared store.
+ * A fixed window per email + address, held in the shared `auth_throttle` table.
+ *
+ * This used to be a `Map`. On a multi-instance deployment — and on Workers,
+ * where every isolate has its own memory — a Map gives an attacker a fresh
+ * budget per instance, which makes the lockout decorative. The counter now lives
+ * in the database next to the OTP and pairing budgets, so one key has one budget
+ * for the whole deployment.
  */
-const WINDOW_MS = 10 * 60 * 1000;
+import "server-only";
+
+import { clear, consume } from "./throttle";
+
+const WINDOW_SECONDS = 10 * 60;
 const MAX_ATTEMPTS = 10;
 
-interface Bucket {
-  count: number;
-  resetAt: number;
-}
-
-const buckets = new Map<string, Bucket>();
-
-function sweep(now: number): void {
-  if (buckets.size < 500) return;
-  for (const [key, bucket] of buckets) {
-    if (bucket.resetAt <= now) buckets.delete(key);
-  }
+/**
+ * Namespaced so a sign-in key can never collide with an OTP or pairing key that
+ * happens to contain the same text (for example an email that looks like a
+ * phone number).
+ */
+function rowKey(key: string): string {
+  return `login:${key}`;
 }
 
 /** True when the attempt may proceed. Each allowed attempt is counted. */
-export function consumeLoginAttempt(key: string): boolean {
-  const now = Date.now();
-  sweep(now);
-  const bucket = buckets.get(key);
-  if (!bucket || bucket.resetAt <= now) {
-    buckets.set(key, { count: 1, resetAt: now + WINDOW_MS });
-    return true;
-  }
-  if (bucket.count >= MAX_ATTEMPTS) return false;
-  bucket.count += 1;
-  return true;
+export async function consumeLoginAttempt(key: string): Promise<boolean> {
+  const gate = await consume(rowKey(key), MAX_ATTEMPTS, WINDOW_SECONDS);
+  return gate.allowed;
 }
 
-export function resetLoginAttempts(key: string): void {
-  buckets.delete(key);
-}
-
-/** Used by tests only; never exposed over HTTP. */
-export function clearLoginAttempts(): void {
-  buckets.clear();
+/** Clears the budget after a successful attempt, so one success is not punished. */
+export async function resetLoginAttempts(key: string): Promise<void> {
+  await clear(rowKey(key));
 }

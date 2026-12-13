@@ -1,0 +1,6 @@
+TAX INVOICE
+Invoice No: INV-2001
+Bill To: Meera Electricals
+Amount: Rs 7,400.00
+Date: 04/12/2026
+Payment: UPI

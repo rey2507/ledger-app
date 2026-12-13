@@ -15,9 +15,14 @@ export function RegisterServiceWorker() {
     if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
 
     const register = () => {
-      void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error: unknown) => {
-        console.warn("[pwa] service worker registration failed", error);
-      });
+      // `updateViaCache: "none"` makes the browser fetch /sw.js from the network
+      // on every update check. Without it an existing installation can keep the
+      // old worker (and its old cache list) long after a release.
+      void navigator.serviceWorker
+        .register("/sw.js", { scope: "/", updateViaCache: "none" })
+        .catch((error: unknown) => {
+          console.warn("[pwa] service worker registration failed", error);
+        });
     };
 
     if (document.readyState === "complete") {

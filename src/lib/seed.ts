@@ -1,3 +1,5 @@
+import "server-only";
+
 import { addDays } from "./format";
 import { driverKind, newId, nowIso, one, run } from "./db";
 import { createTransaction, reverseTransaction, type TxFormInput } from "./ledger";

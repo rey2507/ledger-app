@@ -126,8 +126,8 @@ export default async function PaymentRequestPage({
         </p>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-12">
-        <div className="min-w-0 space-y-5 lg:col-span-7">
+      <div className="grid gap-5">
+        <div className="min-w-0 space-y-5">
           <Panel title={t("upi.request.detailTitle")} hint={t("upi.request.detailHint")}>
             <KeyValue
               items={[
@@ -298,7 +298,7 @@ export default async function PaymentRequestPage({
           )}
         </div>
 
-        <div className="min-w-0 space-y-5 lg:col-span-5">
+        <div className="min-w-0 space-y-5">
           <Panel title={t("upi.request.payTitle")} hint={t("upi.request.payHint")}>
             {payable ? (
               <>

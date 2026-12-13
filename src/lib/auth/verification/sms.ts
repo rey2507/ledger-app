@@ -1,4 +1,5 @@
-import { nationalDigits } from "../phone";
+import "server-only";
+
 import { PRODUCT_NAME } from "../../brand";
 
 /**
@@ -8,8 +9,10 @@ import { PRODUCT_NAME } from "../../brand";
  * delivered: a Principal Entity registration, an assigned header (the 6-letter
  * sender id), and a registered content template whose variable holds the code.
  * A provider will accept the API call without them and the operator will drop
- * the message — which is why `configured` checks the DLT values too, not just
- * the API key. Nothing here can substitute for that registration.
+ * the message. These identifiers are mapped to the MSG91 account in the MSG91
+ * dashboard and attached to the OTP template there; the v5 SendOTP contract has
+ * no parameter for them, so this module never sends them. Nothing here can
+ * substitute for that registration.
  *
  * Prices seen on provider pages in 2026: MSG91 ₹0.18–0.25 per SMS depending on
  * pack, 2Factor ₹0.165–0.18, Gupshup/Kaleyra quote-based, Twilio ₹7.90+ because
@@ -51,15 +54,36 @@ function requireEnv(names: string[]): string[] {
 }
 
 /**
+ * Reads a parsed MSG91 body as a refusal.
+ *
+ * Any 2xx body that is not a JSON object is treated as a refusal because it
+ * cannot carry a delivery reference. An explicit `type: "error"` is the
+ * provider's own way of saying it did not send, and it arrives with HTTP 200.
+ */
+function isMsg91Failure(body: unknown): boolean {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return true;
+  return (body as { type?: unknown }).type === "error";
+}
+
+/**
  * MSG91 SendOTP (v5).
  *
  * The template registered on DLT must be the one referenced by
- * MSG91_OTP_TEMPLATE_ID, and its body must take the OTP as a variable. This
+ * MSG91_OTP_TEMPLATE_ID, and its body must take the OTP as a variable. That
+ * template also holds the DLT content template id and picks the DLT sender id,
+ * so the DLT values are configured on MSG91 and never sent from here. This
  * sends the code we generated rather than letting the gateway generate it, so
  * the hash stored in `otp_challenges` is the only copy that matters.
+ *
+ * Only the auth key and the template id are read. v5 takes a JSON body and
+ * documents `realTimeResponse` for the per-request answer we parse below.
+ * `mobile` carries the full E.164 number without `+`, so an international
+ * number reaches the gateway with its own country code. Delivery outside India
+ * also depends on MSG91's international route and sender approval for that
+ * country; this code cannot enable those on the account.
  */
 function msg91(): SmsSender {
-  const names = ["MSG91_AUTH_KEY", "MSG91_OTP_TEMPLATE_ID", "KHATA_DLT_HEADER", "KHATA_DLT_ENTITY_ID"];
+  const names = ["MSG91_AUTH_KEY", "MSG91_OTP_TEMPLATE_ID"];
   const missing = requireEnv(names);
   return {
     id: "msg91",
@@ -69,20 +93,37 @@ function msg91(): SmsSender {
       if (missing.length) throw new SmsUnavailableError(missing);
       const url = new URL("https://control.msg91.com/api/v5/otp");
       url.searchParams.set("template_id", env("MSG91_OTP_TEMPLATE_ID")!);
-      url.searchParams.set("mobile", `91${nationalDigits(message.phoneE164)}`);
+      url.searchParams.set("mobile", message.phoneE164.replace(/\D/g, ""));
       url.searchParams.set("otp", message.code);
       url.searchParams.set("otp_expiry", String(message.ttlMinutes));
-      url.searchParams.set("sender", env("KHATA_DLT_HEADER")!);
-      url.searchParams.set("DLT_TE_ID", env("KHATA_DLT_ENTITY_ID")!);
+      url.searchParams.set("realTimeResponse", "1");
       const response = await fetch(url, {
         method: "POST",
-        headers: { authkey: env("MSG91_AUTH_KEY")! },
+        headers: {
+          authkey: env("MSG91_AUTH_KEY")!,
+          "content-type": "application/json",
+        },
       });
       if (!response.ok) {
         throw new Error(`MSG91 rejected the OTP send (${response.status})`);
       }
-      const body = (await response.json().catch(() => ({}))) as { request_id?: string };
-      return { ref: body.request_id ?? null };
+      // A 200 alone proves nothing. MSG91 reports most refusals with HTTP 200
+      // and a body of `{"type":"error","message":"..."}`, so the body is the
+      // only evidence of a send. The provider's message is never read out: it
+      // can repeat the number or the key back.
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        // An unreadable body cannot confirm delivery. Fail so the challenge is
+        // burned, rather than telling the user a code is on its way.
+        throw new Error("MSG91 sent a response that could not be read");
+      }
+      if (isMsg91Failure(body)) {
+        throw new Error("MSG91 rejected the OTP send");
+      }
+      const requestId = (body as { request_id?: unknown }).request_id;
+      return { ref: typeof requestId === "string" && requestId.trim() ? requestId : null };
     },
   };
 }

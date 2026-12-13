@@ -77,6 +77,60 @@ function row(nonce) {
   }
 }
 
+/**
+ * Seeds the state a real ambiguous profile would leave behind: the request in
+ * `exchanging`, plus one salted digest and one mask per verified number — the
+ * exact shape `sealCandidates` writes. It exists because the exchange itself
+ * cannot be faked against truecaller.com from a test.
+ */
+function seedAmbiguous(nonce, binding, numbers) {
+  const database = db();
+  try {
+    const salt = randomBytes(16).toString("hex");
+    const candidates = numbers.map((phoneE164) => ({
+      h: sha256(`${salt}:${phoneE164}`),
+      mask: `+91 ••••• ${phoneE164.slice(-5)}`,
+    }));
+    database
+      .prepare(
+        `UPDATE truecaller_requests SET status = 'exchanging', access_token_hash = ?, browser_hash = ?
+         WHERE nonce = ?`,
+      )
+      .run(sha256(`seed-${randomBytes(16).toString("hex")}`), sha256(binding), nonce);
+    database
+      .prepare(
+        `UPDATE truecaller_request_state SET candidate_salt = ?, candidate_hashes = ? WHERE nonce = ?`,
+      )
+      .run(salt, JSON.stringify(candidates), nonce);
+    return candidates;
+  } finally {
+    database.close();
+  }
+}
+
+function stateRow(nonce) {
+  const database = db();
+  try {
+    return database
+      .prepare("SELECT request_ref, candidate_salt, candidate_hashes FROM truecaller_request_state WHERE nonce = ?")
+      .get(nonce);
+  } finally {
+    database.close();
+  }
+}
+
+async function choose(nonce, binding, index, phone, { origin = BASE, ip } = {}) {
+  const headers = { "content-type": "application/json", origin };
+  if (binding) headers.cookie = `khata_tc=${binding}`;
+  if (ip) headers["x-forwarded-for"] = ip;
+  const response = await fetch(`${BASE}/login/truecaller/choose`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ nonce, index, phone }),
+  });
+  return { status: response.status, body: await response.json().catch(() => null) };
+}
+
 function seedVerified(nonce, binding, phoneE164, nextPath = "/") {
   if (typeof nonce !== "string" || !nonce) throw new Error("seedVerified needs a real nonce");
   const database = db();
@@ -234,8 +288,14 @@ async function main() {
     JSON.stringify(documentedPoll.body));
   check("the failure carries a correlation reference",
     /^[0-9a-f]{12}$/.test(String(documentedPoll.body?.ref || "")), String(documentedPoll.body?.ref));
+  // The reference is 12 hex characters, so one in a few hundred is all digits —
+  // that is not a phone number. Scan everything except the reference itself.
+  const diagnosticText = JSON.stringify(documentedPoll.body).replace(
+    String(documentedPoll.body?.ref || ""),
+    "",
+  );
   check("the diagnostic leaks no phone number and no token",
-    !/\+?\d{10,}/.test(JSON.stringify(documentedPoll.body)) && !/Bearer/i.test(JSON.stringify(documentedPoll.body)),
+    !/\+?\d{10,}/.test(diagnosticText) && !/Bearer/i.test(diagnosticText),
     JSON.stringify(documentedPoll.body));
 
   // ── 4b. Normalising the scheme must not widen the allowlist ─────────────
@@ -270,7 +330,7 @@ async function main() {
     tokenlessPoll.body?.failure === "configuration", JSON.stringify(tokenlessPoll.body?.failure));
 
   // ── 4c. Failure codes stay within the documented vocabulary ─────────────
-  const allowed = /^(callback\.(payload_invalid|unknown_request|expired|missing_token|endpoint_untrusted|token_replayed|not_pending)|profile\.(http_\d{3}|unreachable|malformed|no_usable_phone))$/;
+  const allowed = /^(callback\.(payload_invalid|unknown_request|expired|missing_token|endpoint_untrusted|token_replayed|not_pending)|profile\.(http_\d{3}|unreachable|malformed|phones_missing|phones_not_strings|phones_non_indian|phones_ambiguous))$/;
   const codes = [documentedState, row(schemeLessSsrf.body.nonce), row(userinfo.body.nonce), row(tokenless.body.nonce)]
     .map((state) => state?.failure_reason)
     .filter(Boolean);
@@ -421,6 +481,120 @@ async function main() {
   check("the callback never sets a session or binding cookie",
     !/set-cookie/i.test([...callbackHeaders.headers.keys()].join(",")),
     [...callbackHeaders.headers.keys()].join(",") || "no headers");
+
+  // ── 9. Ambiguous profile: the person chooses, and nothing leaks ────────
+  // Two verified numbers must never be auto-chosen, and the browser must never
+  // be handed a full number. The state below is what a real ambiguous exchange
+  // leaves behind (see seedAmbiguous).
+  const ambiguous = await begin("/reports");
+  const firstNumber = `+9197${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`;
+  const secondNumber = `+9196${String(Math.floor(Math.random() * 100000000)).padStart(8, "0")}`;
+  seedAmbiguous(ambiguous.body.nonce, ambiguous.binding, [firstNumber, secondNumber]);
+
+  const choosingPoll = await poll(ambiguous.body.nonce, ambiguous.binding);
+  const choosingText = JSON.stringify(choosingPoll.body);
+  check("two verified numbers become a question, not a sign-in",
+    choosingPoll.body?.status === "choosing", choosingText);
+  check("both numbers are offered as masks",
+    choosingPoll.body?.choices?.length === 2 &&
+      choosingPoll.body.choices.every((choice) => /^\+91 ••••• \d{5}$/.test(choice.mask)),
+    choosingText);
+  check("the browser is never sent a full number",
+    !choosingText.includes(firstNumber.slice(2)) && !choosingText.includes(secondNumber.slice(2)),
+    choosingText);
+  check("nothing signs in while the choice is open", row(ambiguous.body.nonce)?.status === "exchanging" &&
+    row(ambiguous.body.nonce)?.phone_e164 === null);
+
+  const anonymousChoice = await choose(ambiguous.body.nonce, "", 0, firstNumber);
+  check("a choice without the binding cookie is refused", anonymousChoice.status === 403, String(anonymousChoice.status));
+  const foreignChoice = await choose(ambiguous.body.nonce, ambiguous.binding, 0, firstNumber, { origin: "https://evil.example" });
+  check("a cross-origin choice is refused", foreignChoice.status === 403, String(foreignChoice.status));
+
+  const wrongChoice = await choose(ambiguous.body.nonce, ambiguous.binding, 0, secondNumber);
+  check("the wrong number for the picked option is refused",
+    wrongChoice.status === 400 && wrongChoice.body?.error === "mismatch", JSON.stringify(wrongChoice.body));
+  check("a refused choice changes nothing", row(ambiguous.body.nonce)?.status === "exchanging");
+
+  const outOfRange = await choose(ambiguous.body.nonce, ambiguous.binding, 9, firstNumber);
+  check("an index the server never offered is refused", outOfRange.status === 400, String(outOfRange.status));
+
+  const goodChoice = await choose(ambiguous.body.nonce, ambiguous.binding, 0, firstNumber);
+  check("the matching number promotes the request to verified",
+    goodChoice.status === 200, JSON.stringify(goodChoice.body));
+  const chosenRow = row(ambiguous.body.nonce);
+  check("the chosen number is the one recorded",
+    chosenRow?.status === "verified" && chosenRow?.phone_e164 === firstNumber,
+    `${chosenRow?.status} / ${chosenRow?.phone_e164 === firstNumber ? "chosen" : "other"}`);
+  check("the candidate digests are cleared once answered",
+    stateRow(ambiguous.body.nonce)?.candidate_hashes === null &&
+      stateRow(ambiguous.body.nonce)?.candidate_salt === null);
+  check("the request reference was written at creation",
+    /^[0-9a-f]{12}$/.test(stateRow(ambiguous.body.nonce)?.request_ref || ""),
+    String(stateRow(ambiguous.body.nonce)?.request_ref));
+
+  const chosenPoll = await poll(ambiguous.body.nonce, ambiguous.binding);
+  check("the confirmed choice signs the bound browser in",
+    chosenPoll.body?.status === "verified" && chosenPoll.body?.redirect === "/welcome",
+    JSON.stringify(chosenPoll.body));
+  const secondChoice = await choose(ambiguous.body.nonce, ambiguous.binding, 0, firstNumber);
+  check("a second choice on the same request is refused", secondChoice.status === 409, String(secondChoice.status));
+
+  // ── 10. A quoted reference resolves to metadata, and nothing else ──────
+  // This is how "reference f17b9287d69a" was diagnosed on 5 December 2026: one
+  // indexed read, no nonce hashing, and no number, token or digest in the answer.
+  // The route is armed only when the deployment has a diagnostic token.
+  const diagToken = process.env.KHATA_DIAG_TOKEN || "";
+  const lookup = async (ref, headers = { authorization: `Bearer ${diagToken}` }) => {
+    const response = await fetch(
+      `${BASE}/api/support/truecaller?ref=${encodeURIComponent(ref)}`,
+      { headers },
+    );
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+  if (diagToken) {
+    const fresh = await begin("/");
+    check("the lookup is closed without a token", (await lookup(fresh.body.ref, {})).status === 404);
+    check("the lookup is closed with a wrong token",
+      (await lookup(fresh.body.ref, { authorization: "Bearer wrong" })).status === 404);
+    check("a malformed reference is refused", (await lookup("not-a-ref")).status === 400);
+    const unknown = await lookup("000000000000");
+    check("an unissued reference is simply not found",
+      unknown.status === 200 && unknown.body?.found === false, JSON.stringify(unknown.body));
+    const live = await lookup(fresh.body.ref);
+    check("a live reference resolves to its state",
+      live.body?.found === true && live.body?.status === "pending" &&
+        live.body?.callbackReceived === false && live.body?.sessionIssued === false,
+      JSON.stringify(live.body));
+
+    // The row a refused profile writes, seeded exactly as recordProfileShape
+    // writes it — including a field name the sanitizer must drop.
+    const diagDb = db();
+    diagDb
+      .prepare(
+        `INSERT INTO truecaller_diagnostics (nonce, detail_json, created_at) VALUES (?, ?, ?)
+         ON CONFLICT (nonce) DO UPDATE SET detail_json = excluded.detail_json, created_at = excluded.created_at`,
+      )
+      .run(
+        fresh.body.nonce,
+        JSON.stringify({
+          entries: 1,
+          strings: 0,
+          indian: 0,
+          types: ["object"],
+          keys: ["phoneNumber", "bad<script>"],
+        }),
+        new Date().toISOString(),
+      );
+    diagDb.close();
+    const shaped = await lookup(fresh.body.ref);
+    check("a refused profile's shape is returned, and only its shape",
+      JSON.stringify(shaped.body?.profileShape) ===
+        '{"entries":1,"strings":0,"indian":0,"types":["object"],"keys":["phoneNumber"]}',
+      JSON.stringify(shaped.body?.profileShape));
+    const shapedText = JSON.stringify(shaped.body);
+    check("the answer carries no nonce and no ten-digit run",
+      !shapedText.includes(fresh.body.nonce) && !/\d{10}/.test(shapedText), shapedText);
+  }
 
   // ── 8. Polling is rate limited per address ─────────────────────────────
   const throttleIp = "203.0.113.250";

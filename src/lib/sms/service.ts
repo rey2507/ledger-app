@@ -18,6 +18,8 @@
  * `matched`; that requires an imported statement line.
  */
 
+import "server-only";
+
 import { all, newId, nowIso, one, run } from "../db";
 import { insertAudit, insertVerificationEvent } from "../db/events";
 import { createTransaction } from "../ledger";
@@ -27,6 +29,13 @@ import { DEFAULT_TIMEZONE, businessDate, toBusinessTime } from "../timezone";
 import { aiConfigured, interpretAmbiguity } from "./ai";
 import { MAX_AI_CALLS_PER_BATCH, reserveAiCall } from "./ai-budget";
 import { sha256Hex } from "./crypto";
+import {
+  adoptSmsEventTransaction,
+  claimSmsEvent,
+  findEquivalentForConfirm,
+  findLinkedSmsTransaction,
+  releaseSmsEventClaim,
+} from "./dedup";
 import { suggestSmsMatch, type SmsMatch } from "./match";
 import { SMS_PARSER_VERSION, parseSms, type ParsedSms } from "./parse";
 import { touchSync } from "./devices";
@@ -590,6 +599,21 @@ export async function confirmSmsEvent(input: {
     );
     return tx ? { ok: true, transactionRef: tx.ref, warnings: [] } : { ok: false, reason: "notFound" };
   }
+  // A message the ingest matcher already found in the ledger has nothing left
+  // to post. Naming the entry it found lets the person open the payment that
+  // already exists, instead of being told only that the message was handled.
+  if (event.status === "duplicate") {
+    if (event.duplicate_of_transaction_id) {
+      const existing = await one<{ ref: string }>(
+        `SELECT ref FROM transactions WHERE id = ? AND business_id = ? AND status = 'posted'`,
+        [event.duplicate_of_transaction_id, input.businessId],
+      );
+      if (existing) {
+        return { ok: true, transactionRef: existing.ref, warnings: ["already_in_ledger"] };
+      }
+    }
+    return { ok: false, reason: "alreadyHandled" };
+  }
   if (!["needs_review", "proposed", "detected"].includes(event.status)) {
     return { ok: false, reason: "alreadyHandled" };
   }
@@ -635,6 +659,70 @@ export async function confirmSmsEvent(input: {
     invoice = { id: row.id, amount_minor: Number(row.amount_minor), allocated: Number(row.allocated) };
   }
 
+  // The ledger may have changed since this message arrived: a statement, a hand
+  // entry, or an earlier confirmation could have posted the same payment. Check
+  // again now, right before the write, and take the claim that makes this the
+  // only confirmation allowed to post.
+  if (!(await claimSmsEvent({ businessId: input.businessId, eventId: event.id }))) {
+    const linked = await findLinkedSmsTransaction({
+      businessId: input.businessId,
+      eventId: event.id,
+    });
+    return linked
+      ? { ok: true, transactionRef: linked.transactionRef, warnings: ["already_recorded"] }
+      : { ok: false, reason: "inProgress" };
+  }
+
+  // A confirmation that finished between the first read and the claim is now
+  // visible. Read the event again while holding the claim.
+  const current = await getSmsEvent(input.businessId, event.id);
+  if (!current) {
+    await releaseSmsEventClaim({ businessId: input.businessId, eventId: event.id });
+    return { ok: false, reason: "notFound" };
+  }
+  if (current.transaction_id) {
+    await releaseSmsEventClaim({ businessId: input.businessId, eventId: event.id });
+    const tx = await one<{ ref: string }>(
+      `SELECT ref FROM transactions WHERE id = ? AND business_id = ?`,
+      [current.transaction_id, input.businessId],
+    );
+    return tx
+      ? { ok: true, transactionRef: tx.ref, warnings: ["already_recorded"] }
+      : { ok: false, reason: "notFound" };
+  }
+
+  // A message dismissed while the claim was being taken must not post.
+  if (!["needs_review", "proposed", "detected"].includes(current.status)) {
+    await releaseSmsEventClaim({ businessId: input.businessId, eventId: current.id });
+    return { ok: false, reason: "alreadyHandled" };
+  }
+
+  const duplicate = await findEquivalentForConfirm({
+    businessId: input.businessId,
+    eventId: current.id,
+    direction: current.direction as "credit" | "debit",
+    amountMinor: Number(current.amount_minor),
+    businessDate: current.business_date as string,
+    reference: current.upi_reference || current.bank_reference || null,
+  });
+  if (duplicate) {
+    const adopted = await adoptSmsEventTransaction({
+      businessId: input.businessId,
+      actor: input.actor,
+      eventId: current.id,
+      transactionId: duplicate.transactionId,
+      basis: duplicate.basis,
+      statementLineId: duplicate.statementLineId,
+    });
+    await releaseSmsEventClaim({ businessId: input.businessId, eventId: current.id });
+    if (!adopted) return { ok: false, reason: "inProgress" };
+    return {
+      ok: true,
+      transactionRef: duplicate.transactionRef,
+      warnings: ["reused_existing"],
+    };
+  }
+
   const description =
     (event.counterparty_name ?? "").trim().slice(0, 180) ||
     `${event.direction === "credit" ? "UPI receipt" : "UPI payment"}${event.upi_reference ? ` ${event.upi_reference}` : ""}`;
@@ -661,7 +749,10 @@ export async function confirmSmsEvent(input: {
     },
     { businessId: input.businessId, actor: input.actor, timeZone },
   );
-  if (!created.ok) return { ok: false, reason: "generic" };
+  if (!created.ok) {
+    await releaseSmsEventClaim({ businessId: input.businessId, eventId: event.id });
+    return { ok: false, reason: "generic" };
+  }
 
   const at = nowIso();
   await run(
@@ -685,6 +776,11 @@ export async function confirmSmsEvent(input: {
      WHERE id = ? AND business_id = ? AND status IN ('needs_review','proposed','detected')`,
     [created.id, at, at, event.id, input.businessId],
   );
+  // The entry is linked, so the claim has done its job. Releasing it here, not
+  // at the end, keeps allocations from holding the message longer than the
+  // posting itself.
+  await releaseSmsEventClaim({ businessId: input.businessId, eventId: event.id });
+
   await insertVerificationEvent(
     input.businessId,
     created.id,

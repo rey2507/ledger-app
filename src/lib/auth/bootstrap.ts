@@ -1,3 +1,5 @@
+import "server-only";
+
 import fs from "node:fs";
 import { credentialsFile } from "../config/paths";
 import { PRODUCT_NAME } from "../brand";

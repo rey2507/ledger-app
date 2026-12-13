@@ -1,3 +1,5 @@
+import "server-only";
+
 import fs from "node:fs";
 import path from "node:path";
 import { backupDir, resolveDbPath as resolveConfiguredDbPath, uploadRoot } from "../config/paths";
@@ -155,6 +157,42 @@ export function resetDriver(): void {
 
 let recorder: Statement[] | null = null;
 
+// ---------------------------------------------------------------------------
+// Query accounting (opt-in)
+//
+// `KHATA_DB_TRACE=1` makes the process keep a count and a running total of
+// statement time. The performance harness uses it to compare a read model before
+// and after a change; with the flag off it costs one boolean per call and
+// nothing is ever written to a response or a log.
+// ---------------------------------------------------------------------------
+
+let tracedQueries = 0;
+let tracedMs = 0;
+
+export function resetQueryStats(): void {
+  tracedQueries = 0;
+  tracedMs = 0;
+}
+
+export function queryStats(): { count: number; ms: number } {
+  return { count: tracedQueries, ms: Math.round(tracedMs * 100) / 100 };
+}
+
+function tracing(): boolean {
+  return process.env.KHATA_DB_TRACE === "1";
+}
+
+async function accounted<T>(work: () => Promise<T>): Promise<T> {
+  if (!tracing()) return work();
+  const started = performance.now();
+  try {
+    return await work();
+  } finally {
+    tracedQueries += 1;
+    tracedMs += performance.now() - started;
+  }
+}
+
 export function inWriteBatch(): boolean {
   return recorder !== null;
 }
@@ -188,7 +226,7 @@ export async function transaction<T>(fn: () => T): Promise<T> {
   }
 
   const driver = await getDriver();
-  await driver.batch(statements);
+  await accounted(() => driver.batch(statements));
   return result;
 }
 
@@ -196,7 +234,7 @@ export function all<T = Record<string, unknown>>(sql: string, params: SqlParam[]
   if (recorder) {
     throw new Error("all() cannot run inside a write batch: the batch has not executed yet");
   }
-  return getDriver().then((driver) => driver.all<T>(sql, params));
+  return accounted(() => getDriver().then((driver) => driver.all<T>(sql, params)));
 }
 
 export function one<T = Record<string, unknown>>(
@@ -206,7 +244,54 @@ export function one<T = Record<string, unknown>>(
   if (recorder) {
     throw new Error("one() cannot run inside a write batch: the batch has not executed yet");
   }
-  return getDriver().then((driver) => driver.one<T>(sql, params));
+  return accounted(() => getDriver().then((driver) => driver.one<T>(sql, params)));
+}
+
+/** One read: a statement and its parameters, with no result type yet. */
+export interface ReadQuery {
+  sql: string;
+  params?: SqlParam[];
+}
+
+/**
+ * Runs a group of independent reads and returns one row set per name.
+ *
+ * This is the one place the application spends a round trip deliberately. On
+ * D1 each separate `all()` is its own request to the database, and a screen
+ * that needs ten unrelated facts paid ten times for the distance. A D1
+ * `batch()` sends all of them together, in one transaction, in one request.
+ *
+ * Rules for callers:
+ *   - the reads must be independent; none may use another's result;
+ *   - every statement is the same SQL and the same parameters as before, so
+ *     the rows are identical to the separate calls;
+ *   - a read that needs an earlier result stays a separate call. Batching a
+ *     dependent statement would run it against a row set that does not exist
+ *     yet, which is why `readQueries()` takes a plain, already-built map.
+ */
+export async function readQueries<T extends Record<string, ReadQuery>>(
+  queries: T,
+): Promise<{ [K in keyof T]: Record<string, unknown>[] }> {
+  if (recorder) {
+    throw new Error("readQueries() cannot run inside a write batch: the batch has not executed yet");
+  }
+
+  const names = Object.keys(queries) as (keyof T)[];
+  const result = {} as { [K in keyof T]: Record<string, unknown>[] };
+  if (names.length === 0) return result;
+
+  const statements: Statement[] = names.map((name) => ({
+    sql: queries[name].sql,
+    params: queries[name].params ?? [],
+  }));
+
+  const sets = await accounted(() =>
+    getDriver().then((driver) => driver.readBatch(statements)),
+  );
+  names.forEach((name, index) => {
+    result[name] = sets[index] ?? [];
+  });
+  return result;
 }
 
 /**
@@ -221,7 +306,7 @@ export function run(sql: string, params: SqlParam[] = []): Promise<RunResult> {
     recorder.push({ sql, params });
     return Promise.resolve({ changes: 0 });
   }
-  return getDriver().then((driver) => driver.run(sql, params));
+  return accounted(() => getDriver().then((driver) => driver.run(sql, params)));
 }
 
 export async function scalar<T = number>(sql: string, params: SqlParam[] = []): Promise<T> {
