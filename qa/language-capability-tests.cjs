@@ -176,12 +176,21 @@ check(
       LANGUAGE_CAPABILITIES[code].speechOutput === "unknown",
   ),
 );
+const TYPED_TIER_ONE = ["bn", "gu", "hi", "kn", "ml", "mr", "or", "pa", "ta", "te", "ur"];
 check(
-  "typed understanding is claimed only for Hindi, and only in part",
+  "typed understanding is claimed only for the tier-1 ten and Hindi",
   codes
     .filter((code) => LANGUAGE_CAPABILITIES[code].typedUnderstanding !== "unknown")
-    .join(",") === "hi" &&
-    LANGUAGE_CAPABILITIES.hi.typedUnderstanding === "partial",
+    .sort()
+    .join(",") === [...TYPED_TIER_ONE].sort().join(","),
+);
+check(
+  "every typed claim is partial, never supported",
+  codes.every(
+    (code) =>
+      LANGUAGE_CAPABILITIES[code].typedUnderstanding === "unknown" ||
+      LANGUAGE_CAPABILITIES[code].typedUnderstanding === "partial",
+  ),
 );
 check("an unknown code has no capabilities", capabilitiesFor("xx") === null);
 

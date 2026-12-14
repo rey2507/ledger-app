@@ -28,6 +28,27 @@ The model never queries the database, never sees a transaction id, and cannot
 write. A write request becomes a link to `/intake?text=…`, where the existing
 review screen shows the draft and the person confirms it.
 
+## Typed questions in ten Indian languages (M2)
+
+`src/lib/ledger-ai/lexicon.ts` adds typed-question words for Bengali, Gujarati,
+Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu and Urdu. Each
+language has words for received, spent, profit, receivables, payables, balances,
+pending, compare and record, and words for eight periods.
+
+Three rules keep this honest and safe:
+
+- The new words are read only after every English, Hindi and romanised-Hindi
+  rule has said no. A question that already had an intent keeps it.
+- A language's words are read only when at least half the letters in the
+  question are in its script. "500 செலவு எவ்வளவு?" is Tamil; an English
+  question with one Marathi word stays English.
+- A write verb (for example "எழுது" or "लिहा") with an amount is a record
+  request, checked before any read intent, so the books are never touched by a
+  model and a draft is never mistaken for a total.
+
+The capability table still says `partial` for typed understanding: the golden
+set proves those words, not the whole language.
+
 ## Spend guard
 
 `src/lib/ai/budget.ts` claims one slot from `sms_ai_usage` before a model call.
@@ -111,3 +132,7 @@ the authenticated check: December 2026 holds one reversal and no receipt.
 4. Speech synthesis voices for some Indian languages are missing on many
    desktop systems; the answer is always shown as text.
 5. Source maps still need `SENTRY_AUTH_TOKEN` at build time; unrelated to AI.
+6. The M2 word lists come from written sources and the golden set, not from a
+   native speaker. `qa/ledger-ai-m2-tests.cjs` proves 20 questions and 8 periods
+   per language; other phrasings are untested, so typed understanding stays
+   `partial` for all ten.

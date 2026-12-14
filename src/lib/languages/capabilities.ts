@@ -52,37 +52,55 @@ function absent(evidence: string): LanguageCapabilities {
   };
 }
 
+/**
+ * A tier-1 language: no dictionary, but a golden typed-question set passes.
+ * The golden set is evidence for those words, not for the whole language, so
+ * the state stays `partial`.
+ */
+function typedGolden(evidence: string): LanguageCapabilities {
+  return {
+    interfaceTranslation: "absent",
+    typedUnderstanding: "partial",
+    speechInput: "unknown",
+    speechOutput: "unknown",
+    evidence,
+  };
+}
+
+const M2_EVIDENCE =
+  "M2 golden set: 20 typed questions across 10 intents and 8 period questions pass (qa/ledger-ai-m2-tests.cjs); other phrasings are untested and no native speaker has reviewed the word list.";
+
 /** Constitutional order, keyed by ISO 639 code. */
 export const LANGUAGE_CAPABILITIES: Record<string, LanguageCapabilities> = {
   as: absent(NO_DICTIONARY),
-  bn: absent(NO_DICTIONARY),
+  bn: typedGolden(M2_EVIDENCE),
   brx: absent(NO_DICTIONARY),
   doi: absent(NO_DICTIONARY),
-  gu: absent(NO_DICTIONARY),
+  gu: typedGolden(M2_EVIDENCE),
   hi: {
     interfaceTranslation: "partial",
     typedUnderstanding: "partial",
     speechInput: "unknown",
     speechOutput: "unknown",
     evidence:
-      "Hindi dictionary has 1,088 of 1,780 English keys (61%); intent keywords cover Devanagari and romanised Hindi only; no real-device microphone or voice test yet.",
+      "Hindi dictionary has 1,088 of 1,780 English keys (61%); intent keywords cover Devanagari and romanised Hindi only; no real-device microphone or voice test yet. M2 did not add Hindi words.",
   },
-  kn: absent(NO_DICTIONARY),
+  kn: typedGolden(M2_EVIDENCE),
   ks: absent(NO_DICTIONARY),
   kok: absent(NO_DICTIONARY),
   mai: absent(NO_DICTIONARY),
-  ml: absent(NO_DICTIONARY),
+  ml: typedGolden(M2_EVIDENCE),
   mni: absent(NO_DICTIONARY),
-  mr: absent(NO_DICTIONARY),
+  mr: typedGolden(M2_EVIDENCE),
   ne: absent(NO_DICTIONARY),
-  or: absent(NO_DICTIONARY),
-  pa: absent(NO_DICTIONARY),
+  or: typedGolden(M2_EVIDENCE),
+  pa: typedGolden(M2_EVIDENCE),
   sa: absent(NO_DICTIONARY),
   sat: absent(NO_DICTIONARY),
   sd: absent(NO_DICTIONARY),
-  ta: absent(NO_DICTIONARY),
-  te: absent(NO_DICTIONARY),
-  ur: absent(NO_DICTIONARY),
+  ta: typedGolden(M2_EVIDENCE),
+  te: typedGolden(M2_EVIDENCE),
+  ur: typedGolden(M2_EVIDENCE),
 };
 
 export const CAPABILITY_STATES: readonly CapabilityState[] = [

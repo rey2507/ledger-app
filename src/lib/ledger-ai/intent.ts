@@ -8,10 +8,14 @@
  *
  * Keywords cover English, Devanagari Hindi/Marathi and romanised Hindi, because
  * a spoken question often arrives as "kitna paisa aaya is mahine" with no
- * Devanagari at all.
+ * Devanagari at all. The ten priority Indian languages are read from
+ * `lexicon.ts`, and only after every English and Hindi check has declined the
+ * question: new vocabulary can add an answer where there was none, but it can
+ * never take a question away from an intent that already matched.
  */
 
 import type { PeriodKind } from "./period";
+import { isNativeWriteRequest, nativeIntentOf, nativePeriodOf } from "./lexicon";
 
 export type LedgerIntent =
   | "received"
@@ -62,6 +66,8 @@ function periodOf(text: string): PeriodKind {
   if (/(all time|ever|ab tak|अब तक|कुल अब तक|overall)/i.test(text)) return "all";
   if (ROMAN_MONTH.test(text) || /(महीने|महीना|माह)/.test(text)) return "month";
   if (ROMAN_WEEK.test(text) || ROMAN_TODAY.test(text)) return "week";
+  const native = nativePeriodOf(text);
+  if (native) return native;
   return "default";
 }
 
@@ -76,6 +82,13 @@ export function parseLedgerQuestion(question: string): ParsedQuestion {
   }
 
   if (WRITE_START.test(text) || (WRITE_WORD.test(text) && /\d/.test(text))) {
+    return { intent: "record", period };
+  }
+
+  // A write verb in a tier-1 language is also a write request. Checked here,
+  // before any read intent, so a question that mentions an amount is never
+  // answered as a total.
+  if (isNativeWriteRequest(text)) {
     return { intent: "record", period };
   }
 
@@ -128,6 +141,13 @@ export function parseLedgerQuestion(question: string): ParsedQuestion {
 
   if (/(verif|evidence|proof|सत्यापन|प्रमाण)/i.test(text)) {
     return { intent: "verification", period };
+  }
+
+  // Tier-1 languages. Reached only after every rule above said no, so an
+  // existing English, Hindi or romanised-Hindi intent always wins.
+  const nativeIntent = nativeIntentOf(text);
+  if (nativeIntent) {
+    return { intent: nativeIntent, period };
   }
 
   // A name question is left to the existing party resolver, which never guesses
