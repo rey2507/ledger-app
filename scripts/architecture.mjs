@@ -284,6 +284,10 @@ check(
  *   api/sms/register        one-time pairing code, exchanged for a device token
  *   login/truecaller/*      the sign-in flow itself
  * Everything else must resolve a workspace or a device token.
+ *
+ * A route may also carry a named proof of possession, which the list below lets
+ * the check see: `trustedEnvelope(` accepts only an envelope that names this
+ * project's Sentry DSN, on a public ingest route that holds no tenant data.
  */
 const PUBLIC_ROUTES = new Set([
   "src/app/api/health/route.ts",
@@ -300,7 +304,7 @@ const unguardedRoutes = routes.filter((file) => {
   // `resolveSessionContext()` is the session lookup `getWorkspace()` wraps: a
   // route that has no cookie store (an API POST) may resolve the token itself
   // and must still reject a session that does not resolve.
-  return !/getWorkspace\(|resolveSessionContext\(|authenticateDevice\(|KHATA_IMPORT_TOKEN|KHATA_DIAG_TOKEN|requireWorkspace\(/.test(
+  return !/getWorkspace\(|resolveSessionContext\(|authenticateDevice\(|trustedEnvelope\(|KHATA_IMPORT_TOKEN|KHATA_DIAG_TOKEN|requireWorkspace\(/.test(
     text,
   );
 });

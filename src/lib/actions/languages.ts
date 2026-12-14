@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getWorkspace } from "@/lib/auth/context";
-import { interfaceLocaleFor } from "@/lib/i18n/languages";
+import { dictionaryLocaleFor } from "@/lib/i18n/languages";
 import { LOCALE_COOKIE } from "@/lib/i18n/config";
 import { saveUserLanguages } from "@/lib/languages/service";
 import { safeNextPath } from "@/lib/auth/safe-path";
@@ -32,7 +32,7 @@ export async function saveLanguagesAction(formData: FormData): Promise<void> {
     redirect(`${back}?error=${encodeURIComponent(result.reason)}`);
   }
 
-  const locale = interfaceLocaleFor(result.primary);
+  const locale = dictionaryLocaleFor(result.primary);
   if (locale) {
     (await cookies()).set(LOCALE_COOKIE, locale, {
       path: "/",

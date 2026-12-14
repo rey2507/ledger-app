@@ -1,7 +1,7 @@
 import "server-only";
 
 import { all, newId, nowIso, run, transaction } from "../db";
-import { isLanguageCode } from "../i18n/languages";
+import { isAccountLanguage } from "../i18n/languages";
 import {
   normaliseLanguageSelection,
   selectionFromRows,
@@ -40,7 +40,7 @@ export async function primaryLanguageFor(userId: string): Promise<string | null>
     [userId],
   );
   const code = row[0]?.locale;
-  return code && isLanguageCode(code) ? code : null;
+  return code && isAccountLanguage(code) ? code : null;
 }
 
 export type SaveLanguagesResult =
@@ -81,11 +81,13 @@ export async function saveUserLanguages(
  *
  * Used by the simple language switcher, so changing the interface language from
  * anywhere is the same fact as changing the primary language. Returns false for
- * a code that is not on the Eighth Schedule list, rather than storing it.
+ * a code that is neither on the Eighth Schedule list nor English, rather than
+ * storing it. English is the base dictionary, so it must persist like any other
+ * choice; before this check it was silently refused.
  */
 export async function setPrimaryLanguage(userId: string, locale: string): Promise<boolean> {
   const code = String(locale ?? "").trim().toLowerCase();
-  if (!isLanguageCode(code)) return false;
+  if (!isAccountLanguage(code)) return false;
 
   const at = nowIso();
   const existing = await all<{ id: string }>(

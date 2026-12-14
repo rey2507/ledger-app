@@ -6,6 +6,7 @@ import { cn } from "@/lib/format";
 import { getTranslator, type DictKey, type Locale } from "@/lib/i18n";
 import {
   INDIAN_LANGUAGES,
+  isLanguageCode,
   languageSupportLabel,
   type IndianLanguage,
 } from "@/lib/i18n/languages";
@@ -37,8 +38,13 @@ export function LanguagePicker({
   errorCode?: string | null;
 }) {
   const t = getTranslator(locale);
-  const [selected, setSelected] = useState<string[]>(initial?.languages ?? []);
-  const [primary, setPrimary] = useState<string>(initial?.primary ?? "");
+  // English can be the stored primary but is not one of the 22 rows here, so it
+  // is filtered out rather than resubmitted as a language this form cannot show.
+  const chosenInitially = (initial?.languages ?? []).filter((code) => isLanguageCode(code));
+  const [selected, setSelected] = useState<string[]>(chosenInitially);
+  const [primary, setPrimary] = useState<string>(
+    initial && isLanguageCode(initial.primary) ? initial.primary : (chosenInitially[0] ?? ""),
+  );
   const [query, setQuery] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 

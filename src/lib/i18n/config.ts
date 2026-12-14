@@ -2,9 +2,11 @@
  * Locale architecture from day one.
  *
  * The interface is written for Indian businesses first: INR grouping, Indian
- * date habits and a script that renders every major Indian language. English
- * and Hindi are complete; the remaining locales are selectable and fall back to
- * English string by string, so translation can proceed without code changes.
+ * date habits and a script that renders every major Indian language. Only
+ * English is complete today. Hindi is partly translated; the remaining locales
+ * have no dictionary yet and fall back to English string by string, so
+ * translation can proceed without code changes. `complete` is a claim about the
+ * dictionary, not about the language.
  */
 export const LOCALES = [
   "en",
@@ -36,7 +38,7 @@ export interface LocaleMeta {
 
 export const LOCALE_META: Record<Locale, LocaleMeta> = {
   en: { code: "en", native: "English", english: "English", tag: "en-IN", dir: "ltr", complete: true },
-  hi: { code: "hi", native: "हिन्दी", english: "Hindi", tag: "hi-IN", dir: "ltr", complete: true },
+  hi: { code: "hi", native: "हिन्दी", english: "Hindi", tag: "hi-IN", dir: "ltr", complete: false },
   ta: { code: "ta", native: "தமிழ்", english: "Tamil", tag: "ta-IN", dir: "ltr", complete: false },
   te: { code: "te", native: "తెలుగు", english: "Telugu", tag: "te-IN", dir: "ltr", complete: false },
   bn: { code: "bn", native: "বাংলা", english: "Bengali", tag: "bn-IN", dir: "ltr", complete: false },

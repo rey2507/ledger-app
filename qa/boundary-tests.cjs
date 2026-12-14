@@ -220,7 +220,32 @@ section("8. Unguarded server action");
 }
 
 /* -------------------------------------------------------------------------- */
-/* 9. Result                                                                  */
+/* 9. Route proof                                                             */
+/* -------------------------------------------------------------------------- */
+
+section("9. API route proof");
+{
+  const bare = fixture({
+    "src/lib/db/index.ts": MARKED,
+    "src/app/api/quiet/route.ts": "export async function POST() {\n  return new Response(null, { status: 204 });\n}\n",
+  });
+  const bareRun = runChecker(bare);
+  check("a route with no proof fails the check", bareRun.status === 1, `exit ${bareRun.status}`);
+  check("the route is named", /api\/quiet\/route\.ts/.test(bareRun.output));
+
+  const proved = fixture({
+    "src/lib/db/index.ts": MARKED,
+    "src/app/api/quiet/route.ts":
+      "function trustedEnvelope(body) {\n  return body.length > 0;\n}\n\nexport async function POST(request) {\n  if (!trustedEnvelope(await request.text())) return new Response(null, { status: 400 });\n  return new Response(null, { status: 204, headers: { 'cache-control': 'no-store' } });\n}\n",
+  });
+  const provedRun = runChecker(proved);
+  check("a route with a named possession proof passes", provedRun.status === 0, `exit ${provedRun.status}`);
+  fs.rmSync(bare, { recursive: true, force: true });
+  fs.rmSync(proved, { recursive: true, force: true });
+}
+
+/* -------------------------------------------------------------------------- */
+/* 10. Result                                                                 */
 /* -------------------------------------------------------------------------- */
 
 console.log(

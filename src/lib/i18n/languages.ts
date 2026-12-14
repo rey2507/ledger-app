@@ -8,11 +8,12 @@
  * Santali interface exists.
  *
  * `interfaceLocale` is non-null only when a dictionary for that language is
- * wired. `interfaceComplete` is true only when that dictionary has been
- * reviewed end to end. Nothing in the UI may claim a language is supported
- * beyond what these two fields say.
+ * wired. `interfaceComplete` comes from the capability table, never from a
+ * wish: it is true only when the dictionary is fully translated. Nothing in the
+ * UI may claim a language is supported beyond what that table says.
  */
-import { LOCALE_META, type Locale } from "./config";
+import { type Locale } from "./config";
+import { capabilitiesFor } from "../languages/capabilities";
 
 export interface IndianLanguage {
   /** ISO 639 code stored with the account. */
@@ -39,7 +40,11 @@ function entry(
     native,
     script,
     interfaceLocale,
-    interfaceComplete: interfaceLocale ? LOCALE_META[interfaceLocale].complete : false,
+    // The dictionary is only "complete" when the capability table says so; a
+    // locale being selectable is not the same claim.
+    interfaceComplete: interfaceLocale
+      ? capabilitiesFor(code)?.interfaceTranslation === "supported"
+      : false,
   };
 }
 
@@ -86,12 +91,32 @@ export function interfaceLocaleFor(code: string): Locale | null {
   return BY_CODE.get(code)?.interfaceLocale ?? null;
 }
 
+/**
+ * English is the base dictionary.
+ *
+ * It can be a person's account language, but it is not on the Eighth Schedule
+ * list, so `isLanguageCode` alone must not decide what may be stored.
+ */
+export const ENGLISH_LANGUAGE_CODE = "en";
+
+/** A code an account may store: the 22 languages, plus English. */
+export function isAccountLanguage(value: unknown): value is string {
+  return value === ENGLISH_LANGUAGE_CODE || isLanguageCode(value);
+}
+
+/** The dictionary an account language renders, or null when none exists. */
+export function dictionaryLocaleFor(code: string): Locale | null {
+  if (code === ENGLISH_LANGUAGE_CODE) return "en";
+  return interfaceLocaleFor(code);
+}
+
 /** A label that never overstates what is translated. */
 export function languageSupportLabel(
   language: IndianLanguage,
   t: (key: "language.ready" | "language.interfacePartial" | "language.savedOnly") => string,
 ): string {
-  if (language.interfaceComplete) return t("language.ready");
-  if (language.interfaceLocale) return t("language.interfacePartial");
+  const state = capabilitiesFor(language.code)?.interfaceTranslation;
+  if (state === "supported") return t("language.ready");
+  if (state === "partial") return t("language.interfacePartial");
   return t("language.savedOnly");
 }

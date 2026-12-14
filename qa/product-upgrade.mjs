@@ -101,8 +101,11 @@ check(
   INDIAN_LANGUAGES.every((language) => language.native.trim() && language.script.trim()),
 );
 check(
-  "only reviewed dictionaries claim completeness",
-  INDIAN_LANGUAGES.filter((language) => language.interfaceComplete).map((language) => language.english).join(",") === "Hindi",
+  "no dictionary claims completeness before its keys are all translated",
+  INDIAN_LANGUAGES.filter((language) => language.interfaceComplete).length === 0,
+  INDIAN_LANGUAGES.filter((language) => language.interfaceComplete)
+    .map((language) => language.english)
+    .join(","),
 );
 check(
   "an interface mapping always points at a real dictionary",

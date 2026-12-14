@@ -18,6 +18,7 @@
     "test:phase1": "node qa/phase1-performance-tests.cjs",
     "test:discovery": "node qa/discovery-tests.cjs",
     "test:ledger-ai": "node qa/ledger-ai-tests.cjs",
+    "test:languages": "node qa/language-capability-tests.cjs",
     "test:ui": "playwright test --config qa/visual/playwright.config.ts",
     "test:ui:update": "playwright test --config qa/visual/playwright.config.ts --update-snapshots",
     "backup": "node scripts/backup.mjs",

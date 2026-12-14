@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { DEFAULT_LOCALE, isLocale, LOCALE_COOKIE } from "@/lib/i18n/config";
-import { interfaceLocaleFor, isLanguageCode } from "@/lib/i18n/languages";
+import { dictionaryLocaleFor, isAccountLanguage } from "@/lib/i18n/languages";
 import { getWorkspace } from "@/lib/auth/context";
 import { setPrimaryLanguage } from "@/lib/languages/service";
 import { logAudit } from "@/lib/ledger";
@@ -18,7 +18,7 @@ import { logAudit } from "@/lib/ledger";
  */
 export async function changeLocale(formData: FormData): Promise<void> {
   const value = String(formData.get("locale") ?? "");
-  if (!isLocale(value) || !isLanguageCode(value)) {
+  if (!isLocale(value) || !isAccountLanguage(value)) {
     (await cookies()).set(LOCALE_COOKIE, DEFAULT_LOCALE, {
       path: "/",
       maxAge: 60 * 60 * 24 * 365,
@@ -46,7 +46,7 @@ export async function changeLocale(formData: FormData): Promise<void> {
         "language_primary_changed",
         context.user.id,
         "Interface language changed",
-        { primary: value, interfaceLocale: interfaceLocaleFor(value) },
+        { primary: value, interfaceLocale: dictionaryLocaleFor(value) },
       );
     }
   }
