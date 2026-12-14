@@ -16,6 +16,7 @@ const client = require("../src/lib/ai/client.ts");
 const periods = require("../src/lib/ledger-ai/period.ts");
 const intents = require("../src/lib/ledger-ai/intent.ts");
 const language = require("../src/lib/ledger-ai/language.ts");
+const voice = require("../src/lib/ledger-ai/voice.ts");
 const guard = require("../src/lib/ledger-ai/guard.ts");
 const answer = require("../src/lib/ledger-ai/answer.ts");
 
@@ -199,6 +200,44 @@ async function run() {
 
   await test("one unclear word is reported as uncertain", () => {
     assert.equal(language.detectQuestionLanguage("hmm").uncertain, true);
+  });
+
+  console.log("\n— voice language and playback");
+  await test("the selector offers exactly the ten requested languages", () => {
+    const codes = voice.VOICE_LANGUAGES.map((entry) => entry.code);
+    assert.deepEqual(codes, ["hi", "bn", "ta", "te", "mr", "gu", "kn", "ml", "pa", "en"]);
+  });
+
+  await test("a saved language is restored", () => {
+    assert.equal(voice.preferredVoiceLanguage("ta", "en").code, "ta");
+  });
+
+  await test("an unknown saved value falls back to the interface language", () => {
+    assert.equal(voice.preferredVoiceLanguage("xx", "mr").code, "mr");
+    assert.equal(voice.preferredVoiceLanguage(null, "fr").code, "en");
+  });
+
+  await test("Hinglish points at Hindi", () => {
+    assert.equal(voice.voiceLanguage("hi-Latn").code, "hi");
+  });
+
+  await test("an exact regional voice wins", () => {
+    const voices = [{ lang: "en-US" }, { lang: "hi-IN" }, { lang: "hi" }];
+    assert.equal(voice.matchingVoice(voices, "hi-IN").lang, "hi-IN");
+  });
+
+  await test("a regional voice can read the same language", () => {
+    const voices = [{ lang: "ta_LK" }, { lang: "en-IN" }];
+    assert.equal(voice.matchingVoice(voices, "ta-IN").lang, "ta_LK");
+  });
+
+  await test("Hindi never falls back to an English voice", () => {
+    const voices = [{ lang: "en-IN" }, { lang: "en-US" }];
+    assert.equal(voice.matchingVoice(voices, "hi-IN"), null);
+  });
+
+  await test("no installed voice is reported as none", () => {
+    assert.equal(voice.matchingVoice([], "hi-IN"), null);
   });
 
   console.log("\n— number grounding");

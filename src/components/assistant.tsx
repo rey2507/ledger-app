@@ -5,6 +5,13 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import type { AssistantSummary } from "@/lib/assistant";
 import type { AssistantReply } from "@/lib/assistant/answers";
 import { detectQuestionLanguage, speechTagFor, type SpokenLanguage } from "@/lib/ledger-ai/language";
+import {
+  VOICE_LANGUAGES,
+  VOICE_LANGUAGE_KEY,
+  matchingVoice,
+  preferredVoiceLanguage,
+  voiceLanguage,
+} from "@/lib/ledger-ai/voice";
 import { cn } from "@/lib/format";
 import { getTranslator, type Locale } from "@/lib/i18n";
 import { lockPageScroll, unlockPageScroll } from "@/lib/overlay";
@@ -95,6 +102,11 @@ function recognitionError(code: string | undefined): VoiceProblem {
   }
 }
 
+/** The name shown for a language code, using the selector's own list. */
+function languageLabel(code: string): string {
+  return voiceLanguage(code)?.native ?? code;
+}
+
 export function Assistant({
   open,
   onOpenChange,
@@ -126,6 +138,14 @@ export function Assistant({
   const [interim, setInterim] = useState("");
   const [detected, setDetected] = useState<SpokenLanguage | null>(null);
   const [problem, setProblem] = useState<VoiceProblem | null>(null);
+  /** The language the person picked. Saved in this browser. */
+  const [language, setLanguage] = useState(() => preferredVoiceLanguage(null, locale).code);
+  /** A transcript is waiting for review; it is not sent on its own. */
+  const [review, setReview] = useState(false);
+  /** The language to answer in. Detection fills it; the selector can change it. */
+  const [reviewLanguage, setReviewLanguage] = useState<string | null>(null);
+  /** True when speech synthesis has no voice for the requested language. */
+  const [voiceMissing, setVoiceMissing] = useState(false);
 
   const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -134,7 +154,6 @@ export function Assistant({
   const recognition = useRef<Recognition | null>(null);
   const heard = useRef("");
   const failedRecognition = useRef(false);
-  const lastLanguage = useRef<string>(locale);
   const speaking = useRef(false);
 
   useEffect(() => {
@@ -155,6 +174,17 @@ export function Assistant({
       }
     };
   }, []);
+
+  useEffect(() => {
+    // A saved choice is restored only when it is one of the ten languages. A
+    // blocked or empty storage silently keeps the interface language.
+    try {
+      const stored = window.localStorage.getItem(VOICE_LANGUAGE_KEY);
+      setLanguage(preferredVoiceLanguage(stored, locale).code);
+    } catch {
+      // Storage can be blocked; the default from the interface language stands.
+    }
+  }, [locale]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -224,15 +254,31 @@ export function Assistant({
   useEffect(() => {
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
-  }, [messages, summary, failed, open, interim, phase]);
+  }, [messages, summary, failed, open, interim, phase, review]);
 
-  const speak = useCallback((text: string, language: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const speak = useCallback((text: string, languageCode: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setVoiceMissing(true);
+      setPhase("idle");
+      return;
+    }
     const synth = window.speechSynthesis;
     synth.cancel();
+    const tag = speechTagFor(languageCode);
+    // Check the installed voices first. A voice for another language is never
+    // used as a substitute, so an Indian-language answer is never read by an
+    // English voice without the person knowing.
+    const voice = matchingVoice(synth.getVoices(), tag);
+    if (!voice) {
+      setVoiceMissing(true);
+      speaking.current = false;
+      setPhase("idle");
+      return;
+    }
     // "₹1,240" is read as a currency amount, not as a symbol name.
     const utterance = new SpeechSynthesisUtterance(text.replace(/₹/g, " rupees "));
-    utterance.lang = speechTagFor(language);
+    utterance.lang = tag;
+    utterance.voice = voice;
     utterance.rate = 1;
     utterance.onend = () => {
       speaking.current = false;
@@ -242,6 +288,7 @@ export function Assistant({
       speaking.current = false;
       setPhase("idle");
     };
+    setVoiceMissing(false);
     speaking.current = true;
     setPhase("speaking");
     synth.speak(utterance);
@@ -259,6 +306,9 @@ export function Assistant({
       setDraft("");
       setInterim("");
       setProblem(null);
+      setReview(false);
+      setReviewLanguage(null);
+      setVoiceMissing(false);
       setPending(true);
       setPhase("processing");
       try {
@@ -275,8 +325,11 @@ export function Assistant({
           ...previous,
           { id: (messageId.current += 1), role: "assistant", ...data.reply! },
         ]);
-        if (options.voice && speechSupported) {
-          speak(data.reply.text, options.language ?? locale);
+        if (options.voice) {
+          // The answer is always on screen. Speech is an extra, and its absence
+          // is shown rather than passed over in silence.
+          if (speechSupported) speak(data.reply.text, options.language ?? locale);
+          else setVoiceMissing(true);
         } else {
           setPhase("idle");
         }
@@ -310,11 +363,14 @@ export function Assistant({
     setProblem(null);
     setDetected(null);
     setInterim("");
+    setReview(false);
+    setReviewLanguage(null);
+    setVoiceMissing(false);
     heard.current = "";
     failedRecognition.current = false;
 
     const instance = new Constructor();
-    instance.lang = speechTagFor(lastLanguage.current);
+    instance.lang = speechTagFor(language);
     // One question per press: the recogniser ends by itself on a pause.
     instance.continuous = false;
     instance.interimResults = true;
@@ -337,23 +393,25 @@ export function Assistant({
       setPhase("idle");
       const text = heard.current.trim();
       if (failedRecognition.current) {
-        if (text) setDraft(text);
+        if (text) {
+          setDraft(text);
+          setReview(true);
+          setReviewLanguage(language);
+        }
         return;
       }
       if (!text) {
         setProblem("noSpeech");
         return;
       }
-      const language = detectQuestionLanguage(text);
-      setDetected(language);
-      lastLanguage.current = language.code;
-      if (language.uncertain) {
-        // Do not guess. Keep the words in the box so typing or a retry is one tap.
-        setDraft(text);
-        setProblem("unclear");
-        return;
-      }
-      void ask(text, { voice: true, language: language.code });
+      const hint = detectQuestionLanguage(text);
+      setDetected(hint);
+      setDraft(text);
+      setReview(true);
+      // Detection is help, not a decision: the person sees it and can change
+      // the language in the selector before sending.
+      setReviewLanguage(hint.uncertain ? language : hint.code);
+      if (hint.uncertain) setProblem("unclear");
     };
 
     recognition.current = instance;
@@ -364,7 +422,7 @@ export function Assistant({
       setProblem("generic");
       setPhase("idle");
     }
-  }, [ask]);
+  }, [language]);
 
   const stopSpeaking = useCallback(() => {
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -374,12 +432,44 @@ export function Assistant({
     setPhase("idle");
   }, []);
 
+  const changeLanguage = useCallback((code: string) => {
+    const chosen = voiceLanguage(code);
+    if (!chosen) return;
+    setLanguage(chosen.code);
+    setReviewLanguage(chosen.code);
+    setDetected(null);
+    setProblem(null);
+    setVoiceMissing(false);
+    try {
+      window.localStorage.setItem(VOICE_LANGUAGE_KEY, chosen.code);
+    } catch {
+      // Remembering the choice is a convenience; it is not required to ask.
+    }
+  }, []);
+
+  const retryVoice = useCallback(() => {
+    setDraft("");
+    setReview(false);
+    setReviewLanguage(null);
+    setProblem(null);
+    startListening();
+  }, [startListening]);
+
+  const cancelReview = useCallback(() => {
+    setDraft("");
+    setReview(false);
+    setReviewLanguage(null);
+    setDetected(null);
+    setProblem(null);
+  }, []);
+
   if (!open) return null;
 
   const listening = phase === "listening";
   const busy = phase === "processing";
   const speakingNow = phase === "speaking";
   const problemHelp = problem === "denied" || problem === "unsupported";
+  const answeredLanguage = reviewLanguage ?? language;
 
   return (
     <div
@@ -470,7 +560,7 @@ export function Assistant({
                   key={key}
                   type="button"
                   disabled={pending}
-                  onClick={() => void ask(t(key))}
+                  onClick={() => void ask(t(key), { language })}
                   className="min-h-[44px] rounded-full border border-line bg-surface px-3 py-1.5 text-start text-[12.5px] leading-snug text-ink-soft transition-colors [unicode-bidi:plaintext] hover:border-line-strong hover:bg-sunken hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {t(key)}
@@ -484,10 +574,29 @@ export function Assistant({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void ask(draft, { language: detected?.code ?? locale });
+          void ask(draft, { voice: review, language: reviewLanguage ?? language });
         }}
         className="border-t border-line px-3 pt-2 pb-3"
       >
+        <div className="mb-2 flex items-center gap-2 px-1">
+          <label htmlFor="assistant-language" className="text-[11.5px] text-ink-faint">
+            {t("assistant.voice.language")}
+          </label>
+          <select
+            id="assistant-language"
+            value={language}
+            onChange={(event) => changeLanguage(event.target.value)}
+            disabled={listening || busy}
+            className="field min-h-[36px] flex-1 py-1 text-[12.5px]"
+          >
+            {VOICE_LANGUAGES.map((entry) => (
+              <option key={entry.code} value={entry.code}>
+                {entry.native} · {entry.english}
+              </option>
+            ))}
+          </select>
+        </div>
+
         <div className="mb-2 flex min-h-[24px] flex-wrap items-center gap-x-2 gap-y-1 px-1 text-[11.5px]">
           {listening && (
             <span className="flex items-center gap-2 text-accent-ink" role="status">
@@ -533,14 +642,53 @@ export function Assistant({
               <button
                 type="button"
                 onClick={() => {
-                  if (draft.trim()) void ask(draft, { language: detected?.code ?? locale });
-                  else startListening();
+                  if (draft.trim()) void ask(draft, { voice: review, language: reviewLanguage ?? language });
+                  else retryVoice();
                 }}
                 className="mt-1.5 block min-h-[32px] font-medium underline underline-offset-2"
               >
                 {t("assistant.retry")}
               </button>
             )}
+          </div>
+        )}
+
+        {voiceMissing && (
+          <p
+            role="status"
+            className="mb-2 rounded-field border border-line bg-paper px-3 py-2 text-[12px] leading-relaxed text-ink-soft"
+          >
+            {t("assistant.voice.noVoice", { language: languageLabel(answeredLanguage) })}
+          </p>
+        )}
+
+        {review && (
+          <div className="mb-2 rounded-field border border-brand/25 bg-brand-soft px-3 py-2">
+            <p className="text-[12px] leading-relaxed text-ink">{t("assistant.voice.review")}</p>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={pending || !draft.trim()}
+                className="min-h-[36px] rounded-field bg-brand-solid px-3 text-[12px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {t("assistant.voice.send")}
+              </button>
+              <button
+                type="button"
+                onClick={retryVoice}
+                disabled={busy}
+                className="min-h-[36px] rounded-field border border-line bg-surface px-3 text-[12px] font-medium text-ink-soft disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {t("assistant.voice.retry")}
+              </button>
+              <button
+                type="button"
+                onClick={cancelReview}
+                className="min-h-[36px] rounded-field border border-line bg-surface px-3 text-[12px] font-medium text-ink-soft"
+              >
+                {t("assistant.voice.cancel")}
+              </button>
+            </div>
           </div>
         )}
 

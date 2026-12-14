@@ -64,11 +64,16 @@ export const PRODUCTION_FRAME_ANCESTORS = "'none'";
 export const EVIDENCE_CONTENT_SECURITY_POLICY = "default-src 'none'; sandbox";
 
 /**
- * Camera stays available to this origin: the sources screen reads a UPI QR code
- * with `getUserMedia`. Everything the app does not use is denied.
+ * Camera and microphone stay available to this origin only.
+ *
+ * The sources screen reads a UPI QR code with `getUserMedia`, and Ledger AI
+ * uses the browser's speech recognition. Both are limited to `self`; no other
+ * site may embed the app and ask for them. `on-device-speech-recognition` is
+ * the separate permission Chrome uses for local recognition, so it is granted
+ * to this origin as well. Everything the app does not use is denied.
  */
 export const PERMISSIONS_POLICY =
-  "camera=(self), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()";
+  "camera=(self), microphone=(self), on-device-speech-recognition=(self), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()";
 
 export function isProduction(nodeEnv: string | null | undefined = process.env.NODE_ENV): boolean {
   return nodeEnv === "production";

@@ -41,6 +41,14 @@ answers correctly.
 
 - Recognition uses `SpeechRecognition`/`webkitSpeechRecognition` in the browser.
   The audio never reaches Ledger App or Cloudflare; only the transcript does.
+  The browser's own speech service may still process the audio: Chrome sends it
+  to Google by default. The panel says so in its disclaimer.
+- The `Permissions-Policy` header allows the microphone to this origin only
+  (`microphone=(self)`), plus `on-device-speech-recognition=(self)` for Chrome's
+  local mode. Camera and every unused feature stay restricted as before.
+- The selector offers ten languages and remembers the choice in this browser.
+  The answer is spoken only when a voice for that language is installed; an
+  English voice is never used for an Indian language.
 - `src/lib/ledger-ai/language.ts` detects script (Devanagari, Tamil, Bengali,
   Telugu, Kannada, Malayalam, Gujarati, Gurmukhi, Odia, Arabic) and romanised
   Hindi by vocabulary, so "kitna paisa aaya is mahine" is Hindi, not English.

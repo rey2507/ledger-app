@@ -102,13 +102,27 @@ check(
 );
 check(
   "production denies unneeded platform features",
-  /microphone=\(\)/.test(prodHeaders.get("permissions-policy") ?? "") &&
-    /geolocation=\(\)/.test(prodHeaders.get("permissions-policy") ?? ""),
+  /geolocation=\(\)/.test(prodHeaders.get("permissions-policy") ?? "") &&
+    /payment=\(\)/.test(prodHeaders.get("permissions-policy") ?? ""),
   prodHeaders.get("permissions-policy"),
 );
 check(
   "production keeps camera for QR scanning",
   /camera=\(self\)/.test(prodHeaders.get("permissions-policy") ?? ""),
+);
+check(
+  "production allows the microphone only to this origin",
+  /microphone=\(self\)/.test(prodHeaders.get("permissions-policy") ?? "") &&
+    !/microphone=\*/.test(prodHeaders.get("permissions-policy") ?? "") &&
+    !/microphone=\(\)/.test(prodHeaders.get("permissions-policy") ?? ""),
+  prodHeaders.get("permissions-policy"),
+);
+check(
+  "production allows on-device speech recognition only to this origin",
+  /on-device-speech-recognition=\(self\)/.test(
+    prodHeaders.get("permissions-policy") ?? "",
+  ) && !/on-device-speech-recognition=\*/.test(prodHeaders.get("permissions-policy") ?? ""),
+  prodHeaders.get("permissions-policy"),
 );
 check(
   "production forbids cross-origin subresource embedding",
