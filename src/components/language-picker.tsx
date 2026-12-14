@@ -5,8 +5,8 @@ import { useFormStatus } from "react-dom";
 import { cn } from "@/lib/format";
 import { getTranslator, type DictKey, type Locale } from "@/lib/i18n";
 import {
-  INDIAN_LANGUAGES,
-  isLanguageCode,
+  PICKER_LANGUAGES,
+  isAccountLanguage,
   languageHonestyVars,
   languageSupportLabel,
   type IndianLanguage,
@@ -39,20 +39,20 @@ export function LanguagePicker({
   errorCode?: string | null;
 }) {
   const t = getTranslator(locale);
-  // English can be the stored primary but is not one of the 22 rows here, so it
-  // is filtered out rather than resubmitted as a language this form cannot show.
-  const chosenInitially = (initial?.languages ?? []).filter((code) => isLanguageCode(code));
+  // English is a row here like any other, so a stored English selection is shown
+  // and resubmitted unchanged instead of being dropped on the next save.
+  const chosenInitially = (initial?.languages ?? []).filter((code) => isAccountLanguage(code));
   const [selected, setSelected] = useState<string[]>(chosenInitially);
   const [primary, setPrimary] = useState<string>(
-    initial && isLanguageCode(initial.primary) ? initial.primary : (chosenInitially[0] ?? ""),
+    initial && isAccountLanguage(initial.primary) ? initial.primary : (chosenInitially[0] ?? ""),
   );
   const [query, setQuery] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return INDIAN_LANGUAGES;
-    return INDIAN_LANGUAGES.filter(
+    if (!needle) return PICKER_LANGUAGES;
+    return PICKER_LANGUAGES.filter(
       (language) =>
         language.english.toLowerCase().includes(needle) ||
         language.native.includes(query.trim()) ||
@@ -75,8 +75,8 @@ export function LanguagePicker({
 
   const selectAll = () => {
     setFormError(null);
-    setSelected(INDIAN_LANGUAGES.map((language) => language.code));
-    setPrimary((current) => current || INDIAN_LANGUAGES[0].code);
+    setSelected(PICKER_LANGUAGES.map((language) => language.code));
+    setPrimary((current) => current || PICKER_LANGUAGES[0].code);
   };
 
   const clear = () => {
@@ -128,7 +128,7 @@ export function LanguagePicker({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[11.5px] font-medium text-ink-soft" aria-live="polite">
-          {t("language.selected", { n: selected.length, total: INDIAN_LANGUAGES.length })}
+          {t("language.selected", { n: selected.length, total: PICKER_LANGUAGES.length })}
         </p>
         <div className="flex items-center gap-1">
           <button type="button" onClick={selectAll} className="btn-ghost h-8 px-2 text-[11.5px]">

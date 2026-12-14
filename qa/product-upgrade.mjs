@@ -50,7 +50,7 @@ execFileSync(
 const require = createRequire(import.meta.url);
 const compiled = (relative) => require(path.join(outDir, relative));
 
-const { INDIAN_LANGUAGES, LANGUAGE_CODES, interfaceLocaleFor, languageByCode } =
+const { INDIAN_LANGUAGES, LANGUAGE_CODES, PICKER_LANGUAGES, interfaceLocaleFor, languageByCode } =
   compiled("i18n/languages.js");
 const { normaliseLanguageSelection, selectionFromRows } = compiled("languages/preferences.js");
 const { isProfileTracked, trackedProfiles, parseVpaCandidates } = compiled("upi/tracking.js");
@@ -143,6 +143,50 @@ const restored = selectionFromRows([
 ]);
 check("stored rows restore with their primary", restored.primary === "hi" && restored.languages.length === 2);
 check("no rows means no preference", selectionFromRows([]) === null);
+
+// English is the base dictionary and must round-trip like any other choice.
+const englishOnly = normaliseLanguageSelection({ primary: "en", languages: ["en"] });
+check("English is accepted as the primary language", englishOnly.ok === true);
+check(
+  "English stays first without being dropped",
+  englishOnly.ok && englishOnly.primary === "en" && englishOnly.languages[0] === "en",
+);
+check(
+  "English and a scheduled language keep one primary",
+  normaliseLanguageSelection({ primary: "ta", languages: ["en", "ta"] }).languages.join(",") === "ta,en",
+);
+const restoredEnglish = selectionFromRows([
+  { locale: "hi", is_primary: 0 },
+  { locale: "en", is_primary: 1 },
+]);
+check(
+  "a stored English primary is restored, not filtered away",
+  restoredEnglish !== null &&
+    restoredEnglish.primary === "en" &&
+    restoredEnglish.languages.includes("en") &&
+    restoredEnglish.languages.includes("hi"),
+);
+check(
+  "a stored English selection survives a save unchanged",
+  selectionFromRows([{ locale: "en", is_primary: 1 }])?.languages.join(",") === "en",
+);
+check(
+  "the picker offers English and every scheduled language",
+  PICKER_LANGUAGES.length === 23 &&
+    PICKER_LANGUAGES[0].code === "en" &&
+    LANGUAGE_CODES.every((code) => PICKER_LANGUAGES.some((language) => language.code === code)),
+);
+check(
+  "a full picker selection is accepted",
+  normaliseLanguageSelection({
+    primary: "en",
+    languages: PICKER_LANGUAGES.map((language) => language.code),
+  }).languages.length === 23,
+);
+check(
+  "the honesty counts still cover only the 22 scheduled languages",
+  languageByCode("en") === null && INDIAN_LANGUAGES.length === 22,
+);
 
 /* -------------------------------------------------------------------------- */
 /* 3. UPI handle discovery from text                                          */

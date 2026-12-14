@@ -99,6 +99,25 @@ export function interfaceLocaleFor(code: string): Locale | null {
  */
 export const ENGLISH_LANGUAGE_CODE = "en";
 
+/**
+ * English as a pickable language.
+ *
+ * Kept out of `INDIAN_LANGUAGES` on purpose: the honesty counts are about the
+ * 22 scheduled languages, and adding English there would inflate them. English
+ * has its own complete dictionary, so it is its own row.
+ */
+export const ENGLISH_LANGUAGE: IndianLanguage = {
+  code: ENGLISH_LANGUAGE_CODE,
+  english: "English",
+  native: "English",
+  script: "Latin",
+  interfaceLocale: "en",
+  interfaceComplete: true,
+};
+
+/** Every language a person may pick: the Eighth Schedule, plus English. */
+export const PICKER_LANGUAGES: IndianLanguage[] = [ENGLISH_LANGUAGE, ...INDIAN_LANGUAGES];
+
 /** A code an account may store: the 22 languages, plus English. */
 export function isAccountLanguage(value: unknown): value is string {
   return value === ENGLISH_LANGUAGE_CODE || isLanguageCode(value);
@@ -154,6 +173,9 @@ export function languageSupportLabel(
   language: IndianLanguage,
   t: (key: "language.ready" | "language.interfacePartial" | "language.savedOnly") => string,
 ): string {
+  // English is the base dictionary; the capability table covers the 22
+  // scheduled languages only, so it has no row to read here.
+  if (language.code === ENGLISH_LANGUAGE_CODE) return t("language.ready");
   const state = capabilitiesFor(language.code)?.interfaceTranslation;
   if (state === "supported") return t("language.ready");
   if (state === "partial") return t("language.interfacePartial");

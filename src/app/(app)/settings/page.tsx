@@ -14,11 +14,16 @@ import { remainingRecoveryCodes } from "@/lib/auth/recovery";
 import { one } from "@/lib/db";
 import { can } from "@/lib/auth/permissions";
 import { LOCALES, LOCALE_META } from "@/lib/i18n/config";
-import { languageByCode } from "@/lib/i18n/languages";
+import { PICKER_LANGUAGES } from "@/lib/i18n/languages";
 import { getTranslator, isCompleteLocale, type DictKey } from "@/lib/i18n";
 import { initials } from "@/lib/format";
 import { getLocale, getSound } from "@/lib/workspace";
 import { getUserLanguages } from "@/lib/languages/service";
+
+/** A name for any stored code, English included; the raw code otherwise. */
+function pickableLanguage(code: string) {
+  return PICKER_LANGUAGES.find((language) => language.code === code) ?? null;
+}
 
 export default async function SettingsPage({
   searchParams,
@@ -201,14 +206,14 @@ export default async function SettingsPage({
                 <p className="mt-0.5 text-[13px] text-ink">
                   {languages
                     ? languages.languages
-                        .map((code) => languageByCode(code)?.native ?? code)
+                        .map((code) => pickableLanguage(code)?.native ?? code)
                         .join(" · ")
                     : t("language.none")}
                 </p>
                 {languages && (
                   <p className="mt-0.5 text-[11px] text-ink-faint">
                     {t("language.primary")}:{" "}
-                    {languageByCode(languages.primary)?.english ?? languages.primary}
+                    {pickableLanguage(languages.primary)?.english ?? languages.primary}
                   </p>
                 )}
               </div>

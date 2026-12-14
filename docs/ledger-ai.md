@@ -148,3 +148,29 @@ the authenticated check: December 2026 holds one reversal and no receipt.
 The interface honesty sentence on the language picker is counted from the
 capability table (`languageStatusCounts` in `src/lib/i18n/languages.ts`), so it
 cannot claim a translated screen that the table does not record.
+
+## Language preference correctness (M3.1)
+
+English is storable in `user_languages` with no schema change and no migration:
+`locale` is `TEXT NOT NULL` with `UNIQUE (user_id, locale)` and no check
+constraint on its value. The only rules live in code.
+
+What M3.1 changed:
+
+- `normaliseLanguageSelection` accepts English through `isAccountLanguage`, so
+  saving the picker with English primary no longer returns `unknown_language`.
+- The selection ceiling counts the 23 pickable languages (22 scheduled plus
+  English), so a full selection is accepted.
+- `selectionFromRows` keeps a stored `en` row and restores it as primary,
+  instead of filtering it away and silently changing the choice on next save.
+- The picker lists English as its own row (`PICKER_LANGUAGES`). The honesty
+  counts still cover the 22 scheduled languages only.
+
+Not in M3.1, recorded as required work:
+
+- **M3.5 must remove or redesign the phone-only gate.** `src/app/layout.tsx`
+  hides the app at `min-[900px]` and shows `PhoneGate`. The final product is a
+  responsive web application for mobile, tablet and desktop. M3.1 leaves the
+  gate untouched.
+- The login-page language choice still writes only the cookie; it does not set
+  the account language.
