@@ -1111,7 +1111,7 @@ export const en = {
   "language.requiresPrimary": "Choose one primary language to continue.",
   "language.requiresAny": "Select at least one language.",
   "language.saving": "Saving…",
-  "language.honesty": "Only English and Hindi screens are fully translated today. Every other language is saved now and will appear as its translation is reviewed.",
+  "language.honesty": "English is the base screen. Indian language screens fully translated: {interfaceReady} of {total}. Partly translated, using English for the rest: {interfacePartial}. Saved only, showing the English screen: {savedOnly}. Typed questions are partly tested in {typedTested} languages; that does not translate the screen. Voice input is ready in {speechInputReady} languages and voice output in {speechOutputReady}.",
   "language.skipNote": "You can change this later in Settings.",
   "language.onboardingNext": "Continue to the ledger",
   "language.settingsHint": "This follows your account on every device. Each person in the workspace can choose their own language.",

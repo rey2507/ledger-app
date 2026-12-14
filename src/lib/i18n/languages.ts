@@ -110,6 +110,45 @@ export function dictionaryLocaleFor(code: string): Locale | null {
   return interfaceLocaleFor(code);
 }
 
+/**
+ * The numbers behind the honesty sentence, counted from the capability table.
+ * Nothing here is typed by hand, so the sentence cannot drift from the table.
+ */
+export function languageStatusCounts() {
+  let interfaceReady = 0;
+  let interfacePartial = 0;
+  let savedOnly = 0;
+  let typedTested = 0;
+  let speechInputReady = 0;
+  let speechOutputReady = 0;
+  for (const language of INDIAN_LANGUAGES) {
+    const row = capabilitiesFor(language.code);
+    if (!row) continue;
+    if (row.interfaceTranslation === "supported") interfaceReady += 1;
+    else if (row.interfaceTranslation === "partial") interfacePartial += 1;
+    else savedOnly += 1;
+    if (row.typedUnderstanding === "supported" || row.typedUnderstanding === "partial") {
+      typedTested += 1;
+    }
+    if (row.speechInput === "supported" || row.speechInput === "partial") speechInputReady += 1;
+    if (row.speechOutput === "supported" || row.speechOutput === "partial") speechOutputReady += 1;
+  }
+  return {
+    total: INDIAN_LANGUAGES.length,
+    interfaceReady,
+    interfacePartial,
+    savedOnly,
+    typedTested,
+    speechInputReady,
+    speechOutputReady,
+  };
+}
+
+/** Variables for `language.honesty`, read from the capability table. */
+export function languageHonestyVars(): Record<string, number> {
+  return { ...languageStatusCounts() };
+}
+
 /** A label that never overstates what is translated. */
 export function languageSupportLabel(
   language: IndianLanguage,

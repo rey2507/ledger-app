@@ -136,3 +136,15 @@ the authenticated check: December 2026 holds one reversal and no receipt.
    native speaker. `qa/ledger-ai-m2-tests.cjs` proves 20 questions and 8 periods
    per language; other phrasings are untested, so typed understanding stays
    `partial` for all ten.
+7. Known issue for a later language-hardening milestone: a Devanagari word that
+   Hindi and Marathi share is resolved by the Hindi rule first. "मला 500 मिला,
+   नफा किती?" is answered as `received`, and "माझा खर्च 500, नफा किती?" as
+   `spent`, while the Marathi words say `profit`.
+8. Known issue for the same milestone: native stems match inside unrelated
+   words. "আয়োজন কেমন?" and "ఆదాయం పన్ను ఎంత?" are read as `received`.
+   M2.1 does not change the parser, the lexicon, the precedence rules or the
+   script gate, so these are recorded, not fixed.
+
+The interface honesty sentence on the language picker is counted from the
+capability table (`languageStatusCounts` in `src/lib/i18n/languages.ts`), so it
+cannot claim a translated screen that the table does not record.

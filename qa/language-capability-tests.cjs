@@ -69,10 +69,15 @@ const {
   interfaceLocaleFor,
   isAccountLanguage,
   languageSupportLabel,
+  languageStatusCounts,
+  languageHonestyVars,
 } = load("i18n/languages.js");
-const { CAPABILITY_STATES, LANGUAGE_CAPABILITIES, capabilitiesFor } = load(
-  "languages/capabilities.js",
-);
+const {
+  CAPABILITY_STATES,
+  LANGUAGE_CAPABILITIES,
+  capabilitiesFor,
+  interfaceIsComplete,
+} = load("languages/capabilities.js");
 
 let passed = 0;
 const failures = [];
@@ -251,6 +256,101 @@ const localeActionSource = fs.readFileSync(path.join(ROOT, "src/lib/actions/loca
 check(
   "the quick switcher accepts English",
   /isAccountLanguage\(value\)/.test(localeActionSource),
+);
+
+/* -------------------------------------------------------------------------- */
+/* 5. Honesty copy                                                            */
+/* -------------------------------------------------------------------------- */
+
+section("5. Honesty copy");
+
+// Same substitution the translator uses, so the test reads what a person sees.
+const render = (template, vars) =>
+  template.replace(/\{(\w+)\}/g, (match, name) =>
+    vars[name] === undefined ? match : String(vars[name]),
+);
+
+const counts = languageStatusCounts();
+const vars = languageHonestyVars();
+const enHonesty = render(en["language.honesty"], vars);
+const hiHonesty = render(hi["language.honesty"], vars);
+const countOf = (field, states) =>
+  codes.filter((code) => states.includes(LANGUAGE_CAPABILITIES[code][field])).length;
+
+check(
+  "every count is read from the capability table",
+  counts.total === codes.length &&
+    counts.interfaceReady === countOf("interfaceTranslation", ["supported"]) &&
+    counts.interfacePartial === countOf("interfaceTranslation", ["partial"]) &&
+    counts.savedOnly === countOf("interfaceTranslation", ["absent", "unknown"]) &&
+    counts.typedTested === countOf("typedUnderstanding", ["supported", "partial"]) &&
+    counts.speechInputReady === countOf("speechInput", ["supported", "partial"]) &&
+    counts.speechOutputReady === countOf("speechOutput", ["supported", "partial"]),
+  `${counts.interfaceReady}/${counts.interfacePartial}/${counts.savedOnly} of ${counts.total}`,
+);
+check(
+  "Hindi is counted as partly translated, never as fully translated",
+  LANGUAGE_CAPABILITIES.hi.interfaceTranslation === "partial" && counts.interfaceReady === 0,
+  `${counts.interfaceReady} fully translated`,
+);
+check(
+  "neither honesty sentence claims Hindi is fully translated",
+  !/English and Hindi\.?\s*screens are fully translated/i.test(enHonesty) &&
+    !hiHonesty.includes("अंग्रेज़ी और हिन्दी स्क्रीन पूरी तरह"),
+);
+check(
+  "the English sentence states 0 fully translated Indian screens",
+  counts.interfaceReady === 0 &&
+    enHonesty.includes("Indian language screens fully translated: 0 of 22"),
+  enHonesty,
+);
+check(
+  "the Hindi sentence states the same counts",
+  hiHonesty.includes("पूरी तरह अनूदित भारतीय भाषा स्क्रीन: 22 में से 0"),
+);
+check(
+  "every placeholder is filled in both sentences",
+  !/\{\w+\}/.test(enHonesty) && !/\{\w+\}/.test(hiHonesty),
+);
+check(
+  "a partly translated or missing interface never counts as fully translated",
+  codes
+    .filter((code) => LANGUAGE_CAPABILITIES[code].interfaceTranslation !== "supported")
+    .every((code) => !interfaceIsComplete(code) && label(code) !== "language.ready"),
+);
+check(
+  "typed understanding does not imply a translated screen",
+  TYPED_TIER_ONE.every(
+    (code) =>
+      LANGUAGE_CAPABILITIES[code].typedUnderstanding === "partial" &&
+      (LANGUAGE_CAPABILITIES[code].interfaceTranslation === "absent" ||
+        LANGUAGE_CAPABILITIES[code].interfaceTranslation === "partial") &&
+      !interfaceIsComplete(code),
+  ) &&
+    enHonesty.includes(`${counts.typedTested} languages; that does not translate the screen`),
+  `${counts.typedTested} typed, ${counts.interfaceReady} screens ready`,
+);
+check(
+  "speech input and speech output are counted independently",
+  counts.speechInputReady === countOf("speechInput", ["supported", "partial"]) &&
+    counts.speechOutputReady === countOf("speechOutput", ["supported", "partial"]) &&
+    codes.every((code) => {
+      const row = LANGUAGE_CAPABILITIES[code];
+      return (
+        CAPABILITY_STATES.includes(row.speechInput) &&
+        CAPABILITY_STATES.includes(row.speechOutput)
+      );
+    }) &&
+    enHonesty.includes(
+      `Voice input is ready in ${counts.speechInputReady} languages and voice output in ${counts.speechOutputReady}`,
+    ),
+  `in ${counts.speechInputReady} / out ${counts.speechOutputReady}`,
+);
+check(
+  "no language is promoted to fully supported by its parser tests",
+  codes.every((code) => LANGUAGE_CAPABILITIES[code].interfaceTranslation !== "supported") &&
+    codes.every((code) => LANGUAGE_CAPABILITIES[code].speechInput !== "supported") &&
+    codes.every((code) => LANGUAGE_CAPABILITIES[code].speechOutput !== "supported"),
 );
 
 /* -------------------------------------------------------------------------- */

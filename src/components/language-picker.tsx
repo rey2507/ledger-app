@@ -7,6 +7,7 @@ import { getTranslator, type DictKey, type Locale } from "@/lib/i18n";
 import {
   INDIAN_LANGUAGES,
   isLanguageCode,
+  languageHonestyVars,
   languageSupportLabel,
   type IndianLanguage,
 } from "@/lib/i18n/languages";
@@ -194,7 +195,10 @@ export function LanguagePicker({
         </p>
       )}
 
-      <p className="mt-3 text-[11px] leading-relaxed text-ink-faint">{t("language.honesty")}</p>
+      {/* Every number in this sentence comes from the capability table. */}
+      <p className="mt-3 text-[11px] leading-relaxed text-ink-faint">
+        {t("language.honesty", languageHonestyVars())}
+      </p>
 
       <div className="mt-4 flex flex-col gap-2">
         <SaveButton label={submitLabel} pending={t("language.saving")} />
