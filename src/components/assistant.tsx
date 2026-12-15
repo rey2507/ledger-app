@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import type { AssistantSummary } from "@/lib/assistant";
 import type { AssistantReply } from "@/lib/assistant/answers";
 import { detectQuestionLanguage, speechTagFor, type SpokenLanguage } from "@/lib/ledger-ai/language";
+import { ledgerMessage, toLedgerLanguage } from "@/lib/ledger-ai/multilingual";
 import {
   VOICE_LANGUAGES,
   VOICE_LANGUAGE_KEY,
@@ -20,6 +21,8 @@ import { Icon } from "./icons";
 interface Message extends AssistantReply {
   id: number;
   role: "user" | "assistant";
+  /** The question a clarification list answers, sent again with a chosen id. */
+  clarifyQuestion?: string;
 }
 
 interface RecognitionResult {
@@ -295,14 +298,21 @@ export function Assistant({
   }, []);
 
   const ask = useCallback(
-    async (question: string, options: { voice?: boolean; language?: string } = {}) => {
+    async (
+      question: string,
+      options: { voice?: boolean; language?: string; partyId?: string; echo?: boolean } = {},
+    ) => {
       const text = question.trim();
       if (!text || pending) return;
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
         speaking.current = false;
       }
-      setMessages((previous) => [...previous, { id: (messageId.current += 1), role: "user", text }]);
+      // A clarification choice reuses the original question, so the person's
+      // sentence is not shown twice.
+      if (options.echo !== false) {
+        setMessages((previous) => [...previous, { id: (messageId.current += 1), role: "user", text }]);
+      }
       setDraft("");
       setInterim("");
       setProblem(null);
@@ -316,14 +326,23 @@ export function Assistant({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           cache: "no-store",
-          body: JSON.stringify({ question: text, language: options.language }),
+          body: JSON.stringify({
+            question: text,
+            language: options.language,
+            ...(options.partyId ? { partyId: options.partyId } : {}),
+          }),
         });
         if (!response.ok) throw new Error(`answer ${response.status}`);
         const data = (await response.json()) as { reply?: AssistantReply };
         if (!data.reply?.text) throw new Error("answer missing");
         setMessages((previous) => [
           ...previous,
-          { id: (messageId.current += 1), role: "assistant", ...data.reply! },
+          {
+            id: (messageId.current += 1),
+            role: "assistant",
+            clarifyQuestion: text,
+            ...data.reply!,
+          },
         ]);
         if (options.voice) {
           // The answer is always on screen. Speech is an extra, and its absence
@@ -334,9 +353,14 @@ export function Assistant({
           setPhase("idle");
         }
       } catch {
+        const languageCode = toLedgerLanguage(options.language) ?? toLedgerLanguage(locale) ?? "en";
         setMessages((previous) => [
           ...previous,
-          { id: (messageId.current += 1), role: "assistant", text: t("assistant.unavailable") },
+          {
+            id: (messageId.current += 1),
+            role: "assistant",
+            text: ledgerMessage(languageCode, "assistant.unavailable"),
+          },
         ]);
         setPhase("idle");
       } finally {
@@ -517,6 +541,27 @@ export function Assistant({
         {messages.map((message) => (
           <Bubble key={message.id} role={message.role}>
             <p className="[unicode-bidi:plaintext]">{message.text}</p>
+            {message.clarify && message.clarify.options.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {message.clarify.options.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    disabled={pending}
+                    onClick={() =>
+                      void ask(message.clarifyQuestion ?? message.text, {
+                        partyId: option.id,
+                        echo: false,
+                        language: reviewLanguage ?? language,
+                      })
+                    }
+                    className="min-h-[36px] rounded-full border border-brand/30 bg-surface px-3 text-start text-[12.5px] font-medium text-brand transition-colors hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {option.name}
+                  </button>
+                ))}
+              </div>
+            )}
             {message.action && (
               <Link
                 href={message.action.href}

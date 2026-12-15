@@ -77,6 +77,19 @@ export function replyShapeOk(text: string): boolean {
   return true;
 }
 
+/**
+ * True when a reply claims to have changed the books.
+ *
+ * The app is read-only for the assistant. A model that says it recorded,
+ * matched, edited or deleted something is wrong even when every number is
+ * grounded, so the reply is refused and the fixed sentence is used.
+ */
+export function replyClaimsAction(text: string): boolean {
+  return /\b(?:i (?:have |'ve )?(?:recorded|posted|added|matched|reconciled|edited|updated|deleted|removed|reversed)|(?:has|have) been (?:recorded|posted|matched|deleted)|i will (?:record|post|match|delete|reverse))\b/i.test(
+    text,
+  );
+}
+
 /** Removes a leading label such as "Answer:" that a model sometimes adds. */
 export function cleanReply(text: string): string {
   return text

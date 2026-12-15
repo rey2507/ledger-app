@@ -2,21 +2,41 @@ import "server-only";
 
 import { getTranslator, type Locale } from "../i18n";
 import { formatMoney } from "../money";
-import { one } from "../db";
-import { resolveParty } from "../parties/resolve";
 import { extractCandidates } from "../intake/extract";
+import {
+  extractPartyName,
+  planFromRules,
+  type QueryPlan,
+} from "../ledger-ai/plan";
+import { partyFacts } from "../ledger-ai/retrieve";
+import { ledgerTranslator, resolveLedgerLanguage } from "../ledger-ai/multilingual";
+import type { Resolution } from "../parties/resolve";
 
 /**
- * Assistant answers.
+ * The deterministic answer text for one question.
  *
- * The assistant may only restate what the ledger and the evidence model
- * contain. It does not pick a "most likely" person, does not treat a cash
- * movement as profit, and does not treat a dropdown as proof of payment.
+ * This module no longer reads the question with its own regular expressions.
+ * `ledger-ai/plan.ts` is the only parser, and this file renders an answer from
+ * the plan and from facts it is given or reads. That is what makes a question
+ * mean the same thing on every route.
+ *
+ * The rules stay the same as before:
+ *
+ *   - the assistant may only restate what the ledger contains;
+ *   - it does not choose a "most likely" person;
+ *   - it does not treat a cash movement as profit;
+ *   - it does not treat a dropdown as proof of payment;
+ *   - a write request becomes a link to the review screen.
  */
 
 export interface AssistantReply {
   text: string;
   action?: { href: string; label: string };
+  /**
+   * Present when the question could mean more than one person. The screen may
+   * offer these names. Nothing is chosen here.
+   */
+  clarify?: { kind: "party"; options: { id: string; name: string; kind: string }[] };
 }
 
 export interface AssistantAnswerSummary {
@@ -47,93 +67,41 @@ export interface AssistantAnswerSummary {
 export interface AssistantContext {
   businessId: string;
   locale: Locale;
+  /** The answer language selected in the assistant, when one was chosen. */
+  language?: string;
   summary: AssistantAnswerSummary;
   /** Business-local today, for reading a sentence as an entry. */
   today?: string;
   timeZone?: string;
 }
 
-const RECORD_INTENT = /^(?:record|add|log|enter|note|create)\b/i;
+/** Kept for callers that imported it from here. The parser lives in plan.ts. */
+export { extractPartyName };
 
-interface PartyEvidence {
-  total: number;
-  authoritative: number;
-  declared: number;
-  unverified: number;
-  verifiedValue: number;
-}
-
-async function partyEvidence(businessId: string, partyId: string): Promise<PartyEvidence> {
-  const row =
-    (await one<{
-      total: number;
-      authoritative: number;
-      declared: number;
-      unverified: number;
-      verified_value: number;
-    }>(
-      `SELECT COUNT(*) AS total,
-        COALESCE(SUM(CASE WHEN verification_authority = 'authoritative'
-          AND verification_status IN ('matched','successful') THEN 1 ELSE 0 END), 0) AS authoritative,
-        COALESCE(SUM(CASE WHEN verification_status IN ('pending','needs_review','unmatched')
-          OR verification_authority IN ('declared','documentary') THEN 1 ELSE 0 END), 0) AS declared,
-        COALESCE(SUM(CASE WHEN verification_status = 'unverified'
-          AND verification_authority = 'none' THEN 1 ELSE 0 END), 0) AS unverified,
-        COALESCE(SUM(CASE WHEN verification_authority = 'authoritative'
-          THEN amount_minor ELSE 0 END), 0) AS verified_value
-       FROM transactions
-       WHERE business_id = ? AND party_id = ? AND status <> 'draft'`,
-      [businessId, partyId],
-    )) ?? { total: 0, authoritative: 0, declared: 0, unverified: 0, verified_value: 0 };
+function clarification(resolution: Extract<Resolution, { status: "ambiguous" }>) {
   return {
-    total: Number(row.total),
-    authoritative: Number(row.authoritative),
-    declared: Number(row.declared),
-    unverified: Number(row.unverified),
-    verifiedValue: Number(row.verified_value),
+    kind: "party" as const,
+    options: resolution.candidates.slice(0, 5).map((candidate) => ({
+      id: candidate.id,
+      name: candidate.name,
+      kind: candidate.kind,
+    })),
   };
-}
-
-function cleanName(raw: string): string {
-  return raw
-    .replace(/[?!.,]+$/g, "")
-    .replace(/\b(?:the|my|our|this|that)\s+/gi, "")
-    .replace(/\b(?:customer|supplier|client|vendor|party)\s+/gi, "")
-    .replace(/['’]s$/i, "")
-    .replace(/\b(?:payment|invoice|bill|amount|account|balance|dues?)\b.*$/i, "")
-    .replace(/\s+(?:owe|owes|paid|pay|due)\b.*$/i, "")
-    .trim();
-}
-
-/** Extract the person a question is about, without guessing who they are. */
-export function extractPartyName(question: string): string | null {
-  const q = question.trim();
-  const patterns: RegExp[] = [
-    /how much (?:does|do)\s+(.+?)\s+owe/i,
-    /(?:does|did)\s+(.+?)\s+(?:owe|pay)\b/i,
-    /(.+?)\s+owes?\s+me\b/i,
-    /(?:what does|what did|how much did)\s+(.+?)\s+(?:owe|pay)\b/i,
-    /(?:is|was|has)\s+(.+?)(?:['’]s)?\s+(?:payment|invoice|amount)\s+verified/i,
-    /(.+?)(?:['’]s)\s+(?:payment|invoice|amount)\b/i,
-    /(?:outstanding|balance|dues?|account)\s+(?:for|of)\s+(.+)/i,
-    /(?:what about|tell me about|who is)\s+(.+)/i,
-  ];
-  for (const pattern of patterns) {
-    const match = q.match(pattern);
-    if (!match) continue;
-    const name = cleanName(match[1]);
-    if (name && name.split(/\s+/).length <= 5) return name;
-  }
-  return null;
 }
 
 export async function answerQuestion(
   question: string,
   context: AssistantContext,
+  options: { plan?: QueryPlan } = {},
 ): Promise<AssistantReply> {
-  const t = getTranslator(context.locale);
+  const base = getTranslator(context.locale);
+  const t = context.language
+    ? ledgerTranslator(resolveLedgerLanguage(context.language, context.locale, null), (key, vars) =>
+        base(key as Parameters<typeof base>[0], vars),
+      )
+    : base;
   const { summary } = context;
-  const text = question.toLowerCase();
+  const today = context.today ?? new Date().toISOString().slice(0, 10);
   const money = (minor: number) => formatMoney(minor, context.locale, { decimals: false });
 
   const customers = { href: "/customers", label: t("nav.customers") };
@@ -141,16 +109,23 @@ export async function answerQuestion(
   const transactions = { href: "/transactions", label: t("nav.transactions") };
   const reports = { href: "/reports", label: t("nav.reports") };
 
-  if (/(hello|hi\b|namaste|नमस्ते)/.test(text)) {
+  const planned: { ok: true; plan: QueryPlan } | { ok: false; reason: string } = options.plan
+    ? { ok: true, plan: options.plan }
+    : planFromRules(question.trim(), today);
+  if (!planned.ok) return { text: t("assistant.fallback"), action: reports };
+  const plan: QueryPlan = planned.plan;
+  const intent = plan.intent;
+
+  if (intent === "greeting") {
     return { text: t("assistant.answer.greeting") };
   }
 
   // A sentence that asks to record something becomes a prepared draft, not an
   // answer. The assistant never posts it: the person confirms on the review
   // screen, where every extracted fact and its evidence is visible.
-  if (RECORD_INTENT.test(question.trim()) && /\d/.test(text)) {
+  if (intent === "record") {
     const candidates = extractCandidates(question, {
-      today: context.today ?? new Date().toISOString().slice(0, 10),
+      today,
       timeZone: context.timeZone,
     });
     const usable = candidates.find(
@@ -171,9 +146,9 @@ export async function answerQuestion(
     };
   }
 
-  // Profit is answered before any name is extracted, so "my profit" is never
-  // mistaken for a person.
-  if (/(profit|margin|मुनाफ़|लाभ|नफ़ा)/.test(text)) {
+  // Profit is answered before any person is looked up, so "my profit" is never
+  // mistaken for a contact.
+  if (intent === "profit") {
     if (summary.income === 0 && summary.expenses === 0) {
       return {
         text: t("assistant.answer.profitNoData", { from: summary.from, to: summary.to }),
@@ -187,22 +162,24 @@ export async function answerQuestion(
         income: money(summary.income),
         expenses: money(summary.expenses),
         profit: summary.profit < 0 ? `−${money(Math.abs(summary.profit))}` : money(summary.profit),
-        net:
-          summary.net < 0 ? `−${money(Math.abs(summary.net))}` : money(summary.net),
+        net: summary.net < 0 ? `−${money(Math.abs(summary.net))}` : money(summary.net),
       }),
       action: reports,
     };
   }
 
-  const isVerificationQuestion = /(verif|evidence|proof|सत्याप|प्रमाण)/.test(text);
-  const wantsPayable = /(\bsupplier\b|payable|\bi owe\b|owe (?:a |the |my )?supplier|देना|आपूर्तिकर्ता)/.test(text);
-  const name = extractPartyName(question);
+  if (intent === "party") {
+    const name = plan.party.text ?? "";
+    if (!name && !plan.party.partyId) {
+      return { text: t("assistant.fallback"), action: reports };
+    }
 
-  if (name) {
-    const resolution = await resolveParty(
+    const side = plan.party.side === "either" ? undefined : plan.party.side;
+    const { resolution, evidence } = await partyFacts(
       context.businessId,
       name,
-      wantsPayable ? "supplier" : undefined,
+      side,
+      plan.party.partyId,
     );
 
     if (resolution.status === "none") {
@@ -210,7 +187,7 @@ export async function answerQuestion(
       // balance to answer a question about someone who is not on file.
       return {
         text: t("assistant.answer.partyNone", { name }),
-        action: wantsPayable ? suppliers : customers,
+        action: plan.party.side === "supplier" ? suppliers : customers,
       };
     }
 
@@ -223,19 +200,19 @@ export async function answerQuestion(
         .join(", ");
       return {
         text: t("assistant.answer.partyAmbiguous", { name, names }),
-        action: wantsPayable ? suppliers : customers,
+        action: plan.party.side === "supplier" ? suppliers : customers,
+        clarify: clarification(resolution),
       };
     }
 
     const party = resolution.party;
     const isCustomer = party.kind === "customer";
-    const evidence = await partyEvidence(context.businessId, party.id);
     const action = {
       href: `/${isCustomer ? "customers" : "suppliers"}/${party.id}`,
       label: party.name,
     };
 
-    if (isVerificationQuestion) {
+    if (plan.focus === "verification") {
       if (evidence.total === 0) {
         return { text: t("assistant.answer.partyNoEntries", { name: party.name }), action };
       }
@@ -282,7 +259,7 @@ export async function answerQuestion(
     return { text: t("assistant.answer.partySettled", { name: party.name }), action };
   }
 
-  if (isVerificationQuestion) {
+  if (intent === "verification") {
     if (summary.monthEntries === 0) {
       return { text: t("assistant.answer.verifyNone"), action: transactions };
     }
@@ -298,7 +275,7 @@ export async function answerQuestion(
     };
   }
 
-  if (wantsPayable) {
+  if (intent === "payable") {
     if (summary.payable <= 0 && summary.supplierAdvances <= 0) {
       return { text: t("assistant.answer.payableNone"), action: suppliers };
     }
@@ -319,7 +296,7 @@ export async function answerQuestion(
     };
   }
 
-  if (/(\bowed\b|owe me|receivable|collect|outstanding|due from|मिलना|बकाया|वसूल)/.test(text)) {
+  if (intent === "receivable") {
     if (summary.receivable <= 0 && summary.customerAdvances <= 0) {
       return { text: t("assistant.answer.receivableNone"), action: customers };
     }
@@ -340,7 +317,7 @@ export async function answerQuestion(
     };
   }
 
-  if (/(balance|cash|bank|upi|where.*money|शेष|नकद|बैंक)/.test(text)) {
+  if (intent === "balances") {
     return {
       text: t("assistant.answer.balances", {
         total: money(summary.totalMinor),
@@ -351,7 +328,14 @@ export async function answerQuestion(
     };
   }
 
-  if (/(month|received|paid|income|expense|earn|spen|आय|खर्च|महीन)/.test(text)) {
+  if (
+    intent === "received" ||
+    intent === "spent" ||
+    intent === "pending" ||
+    intent === "summary" ||
+    intent === "compare" ||
+    intent === "biggest_expenses"
+  ) {
     const net = summary.net < 0 ? `−${money(Math.abs(summary.net))}` : money(summary.net);
     return {
       text: t("assistant.answer.month", {
@@ -363,5 +347,7 @@ export async function answerQuestion(
     };
   }
 
+  // The five retrieval intents are answered by `ledger-ai/answer.ts`, which has
+  // the rows a summary cannot carry.
   return { text: t("assistant.fallback"), action: reports };
 }

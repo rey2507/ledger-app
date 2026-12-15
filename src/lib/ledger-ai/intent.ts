@@ -15,7 +15,13 @@
  */
 
 import type { PeriodKind } from "./period";
-import { isNativeWriteRequest, nativeIntentOf, nativePeriodOf } from "./lexicon";
+import {
+  isNativeWriteRequest,
+  nativeIntentOf,
+  nativeMixedIntentOf,
+  nativeMixedPeriodOf,
+  nativePeriodOf,
+} from "./lexicon";
 
 export type LedgerIntent =
   | "received"
@@ -68,6 +74,8 @@ function periodOf(text: string): PeriodKind {
   if (ROMAN_WEEK.test(text) || ROMAN_TODAY.test(text)) return "week";
   const native = nativePeriodOf(text);
   if (native) return native;
+  const mixedNative = nativeMixedPeriodOf(text);
+  if (mixedNative) return mixedNative;
   return "default";
 }
 
@@ -145,7 +153,7 @@ export function parseLedgerQuestion(question: string): ParsedQuestion {
 
   // Tier-1 languages. Reached only after every rule above said no, so an
   // existing English, Hindi or romanised-Hindi intent always wins.
-  const nativeIntent = nativeIntentOf(text);
+  const nativeIntent = nativeIntentOf(text) ?? nativeMixedIntentOf(text);
   if (nativeIntent) {
     return { intent: nativeIntent, period };
   }

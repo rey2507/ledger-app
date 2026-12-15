@@ -13,7 +13,7 @@
  * instead of silently answering in the wrong language.
  */
 
-import { detectLanguage } from "../intake/language";
+import { countScripts, detectLanguage } from "../intake/language";
 
 export interface SpokenLanguage {
   /** ISO 639 code, or "hi-Latn" for romanised Hindi. */
@@ -185,7 +185,19 @@ export function detectQuestionLanguage(text: string): SpokenLanguage {
     };
   }
 
-  const code = hint.code;
+  // Mixed-language text can have more Latin letters than native letters, so
+  // the script hint may say English. A meaningful native share still wins the
+  // answer language hint. One native word in an English sentence is not enough.
+  let code = hint.code;
+  if (code === "en") {
+    const scripts = countScripts(input);
+    const dominant = scripts[0];
+    const nativeLetters = scripts.reduce((sum, entry) => sum + entry.count, 0);
+    const totalLetters = nativeLetters + latin;
+    if (dominant && nativeLetters > 0 && dominant.count / Math.max(totalLetters, 1) >= 0.15) {
+      code = dominant.language;
+    }
+  }
   const short = words.length < 2 || input.length < 6;
   return {
     code,

@@ -24,6 +24,11 @@
 import type { LedgerIntent } from "./intent";
 import type { PeriodKind } from "./period";
 
+/**
+ * What a tier-1 language question asks for. `search` is a list request; its
+ * vocabulary is read, but the answer sentences are not yet translated, so this
+ * is not full language coverage.
+ */
 export type NativeIntent =
   | "received"
   | "spent"
@@ -32,7 +37,8 @@ export type NativeIntent =
   | "payable"
   | "balances"
   | "pending"
-  | "compare";
+  | "compare"
+  | "search";
 
 export type NativePeriod = Exclude<PeriodKind, "default">;
 
@@ -76,6 +82,7 @@ export const NATIVE_LANGUAGES: readonly LanguageLexicon[] = [
       payable: ["দেনা", "দিতে হবে"],
       balances: ["ব্যালেন্স", "নগদ", "ব্যাংক"],
       pending: ["বাকি"],
+      search: ["খুঁজুন", "দেখান", "তালিকা"],
       compare: ["তুলনা"],
     },
     periods: {
@@ -102,6 +109,7 @@ export const NATIVE_LANGUAGES: readonly LanguageLexicon[] = [
       payable: ["આપવાના", "ચૂકવવાના", "દેવું"],
       balances: ["સિલક", "રોકડ", "બેંક", "બેલેન્સ"],
       pending: ["બાકી"],
+      search: ["શોધો", "બતાવો", "યાદી"],
       compare: ["સરખામણી", "તુલના"],
     },
     periods: {
@@ -128,6 +136,7 @@ export const NATIVE_LANGUAGES: readonly LanguageLexicon[] = [
       payable: ["ನಾನು ಕೊಡಬೇಕು", "ಕೊಡಬೇಕಾದ", "ನೀಡಬೇಕಾದ"],
       balances: ["ಬ್ಯಾಲೆನ್ಸ್", "ನಗದು", "ಬ್ಯಾಂಕ್"],
       pending: ["ಬಾಕಿ"],
+      search: ["ಹುಡುಕಿ", "ತೋರಿಸಿ", "ಪಟ್ಟಿ"],
       compare: ["ಹೋಲಿಕೆ", "ಹೋಲಿಸಿ"],
     },
     periods: {
@@ -154,6 +163,7 @@ export const NATIVE_LANGUAGES: readonly LanguageLexicon[] = [
       payable: ["കൊടുക്കാനുള്ള", "നൽകാനുള്ള"],
       balances: ["ബാലൻസ്", "ക്യാഷ്", "ബാങ്ക്"],
       pending: ["ബാക്കി"],
+      search: ["കണ്ടെത്തുക", "കാണിക്കുക", "പട്ടിക"],
       compare: ["താരതമ്യം"],
     },
     periods: {
@@ -180,6 +190,7 @@ export const NATIVE_LANGUAGES: readonly LanguageLexicon[] = [
       payable: ["देणे", "देय"],
       balances: ["शिल्लक", "रोख", "बँक"],
       pending: ["बाकी", "प्रलंबित"],
+      search: ["शोधा", "दाखवा", "यादी"],
       compare: ["तुलना"],
     },
     periods: {
@@ -206,6 +217,7 @@ export const NATIVE_LANGUAGES: readonly LanguageLexicon[] = [
       payable: ["ଦେବାକୁ", "ଦେୟ"],
       balances: ["ବାଲାନ୍ସ", "ନଗଦ", "ବ୍ୟାଙ୍କ"],
       pending: ["ବାକି"],
+      search: ["ଖୋଜନ୍ତୁ", "ଦେଖାନ୍ତୁ", "ତାଲିକା"],
       compare: ["ତୁଳନା"],
     },
     periods: {
@@ -232,6 +244,7 @@ export const NATIVE_LANGUAGES: readonly LanguageLexicon[] = [
       payable: ["ਦੇਣੇ", "ਦੇਣਾ"],
       balances: ["ਬੈਲੰਸ", "ਨਕਦ", "ਬੈਂਕ"],
       pending: ["ਬਾਕੀ"],
+      search: ["ਖੋਜੋ", "ਦਿਖਾਓ", "ਸੂਚੀ"],
       compare: ["ਤੁਲਨਾ", "ਮੁਕਾਬਲਾ"],
     },
     periods: {
@@ -258,6 +271,7 @@ export const NATIVE_LANGUAGES: readonly LanguageLexicon[] = [
       payable: ["தரவேண்டிய", "கொடுக்கவேண்டிய", "செலுத்தவேண்டிய"],
       balances: ["இருப்பு", "கையிருப்பு", "ரொக்கம்", "வங்கி"],
       pending: ["நிலுவை", "பாக்கி"],
+      search: ["தேடு", "காட்டு", "பட்டியல்"],
       compare: ["ஒப்பிடு", "ஒப்பீடு", "ஒப்பிட்டு"],
     },
     periods: {
@@ -284,6 +298,7 @@ export const NATIVE_LANGUAGES: readonly LanguageLexicon[] = [
       payable: ["ఇవ్వాల్సిన", "చెల్లించాల్సిన"],
       balances: ["నిల్వ", "నగదు", "బ్యాంకు", "బ్యాలెన్స్"],
       pending: ["పెండింగ్", "బాకీ"],
+      search: ["వెతకండి", "చూపించండి", "జాబితా"],
       compare: ["పోల్చు", "పోలిక", "పోల్చండి"],
     },
     periods: {
@@ -310,6 +325,7 @@ export const NATIVE_LANGUAGES: readonly LanguageLexicon[] = [
       payable: ["دینے", "واجب الادا"],
       balances: ["بیلنس", "نقد", "بینک"],
       pending: ["باقی"],
+      search: ["تلاش کریں", "دکھائیں", "فہرست"],
       compare: ["موازنہ"],
     },
     periods: {
@@ -324,6 +340,157 @@ export const NATIVE_LANGUAGES: readonly LanguageLexicon[] = [
     },
   },
 ];
+
+/**
+ * Extra script vocabulary needed to read a native-script question without a
+ * model: month names, large-amount words, and the markers that sit beside a
+ * person's name. These are data, like the intent words above.
+ */
+export interface NativeExtras {
+  months: readonly string[];
+  amountUnits: {
+    thousand: readonly string[];
+    lakh: readonly string[];
+    crore: readonly string[];
+  };
+  partyMarkers: {
+    from: readonly string[];
+    to: readonly string[];
+    about: readonly string[];
+  };
+  partySuffixes: readonly string[];
+}
+
+export const NATIVE_EXTRAS: Record<string, NativeExtras> = {
+  bn: {
+    months: ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"],
+    amountUnits: { thousand: ["হাজার"], lakh: ["লক্ষ", "লাখ"], crore: ["কোটি"] },
+    partyMarkers: { from: ["থেকে"], to: ["কে"], about: ["সম্পর্কে", "বিষয়ে"] },
+    partySuffixes: ["এর", "ের", "কে"],
+  },
+  gu: {
+    months: ["જાન્યુઆરી", "ફેબ્રુઆરી", "માર્ચ", "એપ્રિલ", "મે", "જૂન", "જુલાઈ", "ઓગસ્ટ", "સપ્ટેમ્બર", "ઓક્ટોબર", "નવેમ્બર", "ડિસેમ્બર"],
+    amountUnits: { thousand: ["હજાર"], lakh: ["લાખ"], crore: ["કરોડ"] },
+    partyMarkers: { from: ["થી"], to: ["ને"], about: ["વિશે"] },
+    partySuffixes: ["નો", "ની", "ને"],
+  },
+  kn: {
+    months: ["ಜನವರಿ", "ಫೆಬ್ರವರಿ", "ಮಾರ್ಚ್", "ಏಪ್ರಿಲ್", "ಮೇ", "ಜೂನ್", "ಜುಲೈ", "ಆಗಸ್ಟ್", "ಸೆಪ್ಟೆಂಬರ್", "ಅಕ್ಟೋಬರ್", "ನವೆಂಬರ್", "ಡಿಸೆಂಬರ್"],
+    amountUnits: { thousand: ["ಸಾವಿರ"], lakh: ["ಲಕ್ಷ"], crore: ["ಕೋಟಿ"] },
+    partyMarkers: { from: ["ಇಂದ"], to: ["ಗೆ"], about: ["ಬಗ್ಗೆ"] },
+    partySuffixes: ["ಗೆ", "ಅವರ"],
+  },
+  ml: {
+    months: ["ജനുവരി", "ഫെബ്രുവരി", "മാർച്ച്", "ഏപ്രിൽ", "മേയ്", "ജൂൺ", "ജൂലൈ", "ഓഗസ്റ്റ്", "സെപ്റ്റംബർ", "ഒക്ടോബർ", "നവംബർ", "ഡിസംബർ"],
+    amountUnits: { thousand: ["ആയിരം"], lakh: ["ലക്ഷം"], crore: ["കോടി"] },
+    partyMarkers: { from: ["നിന്ന്", "നിന്നും"], to: ["ന്", "യ്ക്ക്", "ക്ക്"], about: ["ക്കുറിച്ച്"] },
+    partySuffixes: ["യുടെ", "ന്", "യ്ക്ക്", "ക്ക്"],
+  },
+  mr: {
+    months: ["जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून", "जुलै", "ऑगस्ट", "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर"],
+    amountUnits: { thousand: ["हजार"], lakh: ["लाख"], crore: ["कोटी"] },
+    partyMarkers: { from: ["कडून"], to: ["ला"], about: ["बद्दल"] },
+    partySuffixes: ["चा", "ची", "चे", "ला"],
+  },
+  or: {
+    months: ["ଜାନୁଆରୀ", "ଫେବୃଆରୀ", "ମାର୍ଚ୍ଚ", "ଏପ୍ରିଲ୍", "ମେ", "ଜୁନ୍", "ଜୁଲାଇ", "ଅଗଷ୍ଟ", "ସେପ୍ଟେମ୍ବର", "ଅକ୍ଟୋବର", "ନଭେମ୍ବର", "ଡିସେମ୍ବର"],
+    amountUnits: { thousand: ["ହଜାର"], lakh: ["ଲକ୍ଷ"], crore: ["କୋଟି"] },
+    partyMarkers: { from: ["ରୁ"], to: ["କୁ"], about: ["ବିଷୟରେ"] },
+    partySuffixes: ["କୁ"],
+  },
+  pa: {
+    months: ["ਜਨਵਰੀ", "ਫ਼ਰਵਰੀ", "ਮਾਰਚ", "ਅਪ੍ਰੈਲ", "ਮਈ", "ਜੂਨ", "ਜੁਲਾਈ", "ਅਗਸਤ", "ਸਤੰਬਰ", "ਅਕਤੂਬਰ", "ਨਵੰਬਰ", "ਦਸੰਬਰ"],
+    amountUnits: { thousand: ["ਹਜ਼ਾਰ"], lakh: ["ਲੱਖ"], crore: ["ਕਰੋੜ"] },
+    partyMarkers: { from: ["ਤੋਂ"], to: ["ਨੂੰ"], about: ["ਬਾਰੇ"] },
+    partySuffixes: ["ਦਾ", "ਦੀ", "ਨੂੰ"],
+  },
+  ta: {
+    months: ["ஜனவரி", "பிப்ரவரி", "மார்ச்", "ஏப்ரல்", "மே", "ஜூன்", "ஜூலை", "ஆகஸ்ட்", "செப்டம்பர்", "அக்டோபர்", "நவம்பர்", "டிசம்பர்"],
+    amountUnits: { thousand: ["ஆயிரம்"], lakh: ["லட்சம்"], crore: ["கோடி"] },
+    partyMarkers: { from: ["இருந்து", "இடமிருந்து"], to: ["க்கு"], about: ["பற்றி"] },
+    partySuffixes: ["விடம்", "இடம்", "க்கு", "உடன்"],
+  },
+  te: {
+    months: ["జనవరి", "ఫిబ్రవరి", "మార్చి", "ఏప్రిల్", "మే", "జూన్", "జులై", "ఆగస్టు", "సెప్టెంబర్", "అక్టోబర్", "నవంబర్", "డిసెంబర్"],
+    amountUnits: { thousand: ["వెయ్యి", "వేలు"], lakh: ["లక్ష", "లక్షలు"], crore: ["కోటి", "కోట్లు"] },
+    partyMarkers: { from: ["నుండి", "నుంచి"], to: ["కి", "కు"], about: ["గురించి"] },
+    partySuffixes: ["నుండి", "కి", "కు"],
+  },
+  ur: {
+    months: ["جنوری", "فروری", "مارچ", "اپریل", "مئی", "جون", "جولائی", "اگست", "ستمبر", "اکتوبر", "نومبر", "دسمبر"],
+    amountUnits: { thousand: ["ہزار"], lakh: ["لاکھ"], crore: ["کروڑ"] },
+    partyMarkers: { from: ["سے"], to: ["کو"], about: ["بارے"] },
+    partySuffixes: ["کا", "کی", "کو"],
+  },
+};
+
+const ENGLISH_MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+const DIGIT_GROUPS = [
+  "০১২৩৪৫৬৭৮৯",
+  "०१२३४५६७८९",
+  "૦૧૨૩૪૫૬૭૮૯",
+  "੦੧੨੩੪੫੬੭੮੯",
+  "೦೧೨೩೪೫೬೭೮೯",
+  "൦൧൨൩൪൫൬൭൮൯",
+  "୦୧୨୩୪୫୬୭୮୯",
+  "௦௧௨௩௪௫௬௭௮௯",
+  "౦౧౨౩౪౫౬౭౮౯",
+  "٠١٢٣٤٥٦٧٨٩",
+  "۰۱۲۳۴۵۶۷۸۹",
+];
+const DIGIT_MAP = new Map<string, string>();
+for (const group of DIGIT_GROUPS) {
+  [...group].forEach((digit, index) => DIGIT_MAP.set(digit, String(index)));
+}
+
+/** Native digits become ASCII digits. Other characters stay unchanged. */
+export function normalizeNativeDigits(text: string): string {
+  let out = "";
+  for (const char of text ?? "") out += DIGIT_MAP.get(char) ?? char;
+  return out;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+const MONTH_ALIASES = Object.values(NATIVE_EXTRAS)
+  .flatMap((extras) => extras.months.map((word, index) => ({ word, canonical: ENGLISH_MONTHS[index] })))
+  .sort((a, b) => b.word.length - a.word.length);
+
+const UNIT_ALIASES = Object.values(NATIVE_EXTRAS)
+  .flatMap((extras) => [
+    ...extras.amountUnits.thousand.map((word) => ({ word, canonical: "thousand" })),
+    ...extras.amountUnits.lakh.map((word) => ({ word, canonical: "lakh" })),
+    ...extras.amountUnits.crore.map((word) => ({ word, canonical: "crore" })),
+  ])
+  .sort((a, b) => b.word.length - a.word.length);
+
+/**
+ * Prepares native-script text for the shared amount and date readers.
+ * Native digits become ASCII, native month names become English month names,
+ * and native thousand/lakh/crore words become their English unit words.
+ */
+export function normalizeNativeText(text: string): string {
+  let out = normalizeNativeDigits(text);
+  for (const alias of MONTH_ALIASES) {
+    out = out.replace(
+      new RegExp(`(?<![\\p{L}\\p{M}])${escapeRegExp(alias.word)}(?![\\p{L}\\p{M}])`, "giu"),
+      alias.canonical,
+    );
+  }
+  for (const alias of UNIT_ALIASES) {
+    out = out.replace(
+      new RegExp(`(?<![\\p{L}\\p{M}])${escapeRegExp(alias.word)}(?![\\p{L}\\p{M}])`, "giu"),
+      alias.canonical,
+    );
+  }
+  return out;
+}
 
 /** Unicode script each group must contain for its vocabulary to be consulted. */
 const SCRIPT_PATTERNS: Record<ScriptGroup, RegExp> = {
@@ -371,6 +538,20 @@ function wordsIn(text: string, words: readonly string[] | undefined): boolean {
 }
 
 /**
+ * True when the text asks to list entries in a tier-1 language.
+ *
+ * Only the search vocabulary is read here. The answer sentences are not yet
+ * translated into these ten languages, so a match does not claim coverage.
+ */
+export function nativeRetrievalOf(text: string): boolean {
+  if (!nativeVocabularyApplies(text)) return false;
+  const languages = nativeLanguagesIn(text);
+  if (languages.length === 0) return false;
+  return languages.some((language) => wordsIn(text, language.intents.search));
+}
+
+
+/**
  * True when the text asks to change the books.
  *
  * The same rule as English applies: a write verb at the start, or a write verb
@@ -378,7 +559,6 @@ function wordsIn(text: string, words: readonly string[] | undefined): boolean {
  * intent so "500 rupees expense, write it" is never answered as a spent total.
  */
 export function isNativeWriteRequest(text: string): boolean {
-  if (!nativeVocabularyApplies(text)) return false;
   const languages = nativeLanguagesIn(text);
   if (languages.length === 0) return false;
   const starts = languages.some((language) =>
@@ -395,12 +575,22 @@ export function isNativeWriteRequest(text: string): boolean {
  */
 export function nativeIntentOf(text: string): LedgerIntent | null {
   if (!nativeVocabularyApplies(text)) return null;
-  const languages = nativeLanguagesIn(text);
-  if (languages.length === 0) return null;
+  return intentFrom(nativeLanguagesIn(text), text);
+}
 
+/**
+ * Mixed-language fallback: at least one native-script word is enough after the
+ * English and Hindi rules have declined the question. Used only as a fallback,
+ * so a Latin word can never steal an intent that already matched.
+ */
+export function nativeMixedIntentOf(text: string): LedgerIntent | null {
+  return intentFrom(nativeLanguagesIn(text), text);
+}
+
+function intentFrom(languages: LanguageLexicon[], text: string): LedgerIntent | null {
+  if (languages.length === 0) return null;
   const has = (intent: NativeIntent) =>
     languages.some((language) => wordsIn(text, language.intents[intent]));
-
   if (has("compare")) return "compare";
   if (has("pending")) return "pending";
   if (has("profit")) return "profit";
@@ -419,12 +609,18 @@ export function nativeIntentOf(text: string): LedgerIntent | null {
  */
 export function nativePeriodOf(text: string): PeriodKind | null {
   if (!nativeVocabularyApplies(text)) return null;
-  const languages = nativeLanguagesIn(text);
-  if (languages.length === 0) return null;
+  return periodFrom(nativeLanguagesIn(text), text);
+}
 
+/** Mixed-language period fallback, used only after the English rules said no. */
+export function nativeMixedPeriodOf(text: string): PeriodKind | null {
+  return periodFrom(nativeLanguagesIn(text), text);
+}
+
+function periodFrom(languages: LanguageLexicon[], text: string): PeriodKind | null {
+  if (languages.length === 0) return null;
   const has = (period: NativePeriod) =>
     languages.some((language) => wordsIn(text, language.periods[period]));
-
   if (has("last_month")) return "last_month";
   if (has("last_week")) return "last_week";
   if (has("yesterday")) return "yesterday";
@@ -434,4 +630,97 @@ export function nativePeriodOf(text: string): PeriodKind | null {
   if (has("all")) return "all";
   if (has("month")) return "month";
   return null;
+}
+
+const COMMON_STOP_WORDS = new Set([
+  "show", "list", "find", "get", "payments", "payment", "entries", "entry",
+  "transactions", "transaction", "money", "cash", "bank", "balance", "total",
+  "today", "yesterday", "week", "month", "year", "all", "who", "what", "how",
+  "much", "many", "which", "from", "to", "of", "for", "my", "me", "our",
+]);
+
+function nativeStopWords(): Set<string> {
+  const words = new Set(COMMON_STOP_WORDS);
+  for (const language of NATIVE_LANGUAGES) {
+    for (const list of [...Object.values(language.intents), ...Object.values(language.periods), language.writeVerbs]) {
+      for (const phrase of list ?? []) {
+        for (const word of phrase.toLowerCase().split(/\s+/)) if (word) words.add(word);
+      }
+    }
+  }
+  return words;
+}
+
+const STOP_WORDS = nativeStopWords();
+
+function nameToken(token: string): string | null {
+  const cleaned = token.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "");
+  if (!cleaned || !/\p{L}/u.test(cleaned) || /\p{Nd}/u.test(cleaned)) return null;
+  if (STOP_WORDS.has(cleaned.toLowerCase())) return null;
+  if (cleaned.length > 40) return null;
+  return cleaned;
+}
+
+/**
+ * A person's name beside a native postposition or possessive suffix, with the
+ * side the marker implies. Returns null when no marker or no plausible name is
+ * present. It never guesses between two names.
+ */
+export function extractNativeParty(question: string): { text: string; side: "either" | "supplier" } | null {
+  const raw = (question ?? "").split(/\s+/).filter(Boolean);
+  const tokens = raw.map((token) => token.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, ""));
+  const markers: { token: string; direction: "from" | "to" | "about" }[] = [];
+  const suffixes: string[] = [];
+  for (const extras of Object.values(NATIVE_EXTRAS)) {
+    for (const word of extras.partyMarkers.from) markers.push({ token: word, direction: "from" });
+    for (const word of extras.partyMarkers.to) markers.push({ token: word, direction: "to" });
+    for (const word of extras.partyMarkers.about) markers.push({ token: word, direction: "about" });
+    suffixes.push(...extras.partySuffixes);
+  }
+  markers.sort((a, b) => b.token.length - a.token.length);
+  suffixes.sort((a, b) => b.length - a.length);
+
+  const collect = (start: number, step: 1 | -1): string[] => {
+    const found: string[] = [];
+    for (let index = start; index >= 0 && index < tokens.length && found.length < 4; index += step) {
+      const name = nameToken(tokens[index] ?? "");
+      if (!name) break;
+      if (markers.some((marker) => marker.token === name)) break;
+      found.push(name);
+    }
+    return step === -1 ? found.reverse() : found;
+  };
+
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index] ?? "";
+    const marker = markers.find((entry) => entry.token === token);
+    if (marker) {
+      const before = collect(index - 1, -1);
+      const after = collect(index + 1, 1);
+      const picked = before.length > 0 ? before : after;
+      if (picked.length > 0) {
+        return { text: picked.join(" "), side: marker.direction === "to" ? "supplier" : "either" };
+      }
+      continue;
+    }
+    if (STOP_WORDS.has(token.toLowerCase())) continue;
+    for (const suffix of suffixes) {
+      if (token.length > suffix.length + 1 && token.endsWith(suffix)) {
+        const base = token.slice(0, -suffix.length);
+        const name = nameToken(base);
+        if (name) return { text: name, side: suffix === "க்கு" || suffix === "ને" || suffix === "ਨੂੰ" ? "supplier" : "either" };
+      }
+    }
+  }
+  return null;
+}
+
+/** True when a native write verb is present, also in mixed-language text. */
+export function isNativeMixedWriteRequest(text: string): boolean {
+  const languages = nativeLanguagesIn(text);
+  if (languages.length === 0) return false;
+  const starts = languages.some((language) => language.writeVerbs.some((verb) => text.startsWith(verb)));
+  if (starts) return true;
+  if (!NUMBER.test(normalizeNativeDigits(text))) return false;
+  return languages.some((language) => wordsIn(text, language.writeVerbs));
 }

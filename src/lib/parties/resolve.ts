@@ -31,7 +31,10 @@ export type Resolution =
   | { status: "resolved"; query: string; basis: MatchBasis; party: PartyCandidate }
   | { status: "ambiguous"; query: string; candidates: PartyCandidate[] };
 
-const TOKENS = /[^a-z0-9]+/g;
+// Unicode letters and digits are part of a name. A name in Tamil, Bengali,
+// Devanagari, Urdu or any other Indian script must match as itself, not
+// collapse to an empty string.
+const TOKENS = /[^\p{L}\p{M}\p{N}]+/gu;
 const HONORIFICS = new Set(["mr", "mrs", "ms", "miss", "shri", "sri", "smt", "dr"]);
 const LEGAL_SUFFIXES = new Set(["pvt", "ltd", "limited", "llp", "inc", "co", "company"]);
 
@@ -169,6 +172,20 @@ export function matchParty<P extends MatchableParty>(
   if (matches.length === 1) return { status: "resolved", basis: "partial", party: matches[0] };
   if (matches.length > 1) return { status: "ambiguous", parties: matches };
   return { status: "none" };
+}
+
+/**
+ * One contact the owner picked in the assistant's clarification list.
+ *
+ * The id is checked against this business's active contacts. An id from
+ * another business is `none`, exactly like an unknown name.
+ */
+export async function resolvePartyById(businessId: string, partyId: string): Promise<Resolution> {
+  if (!partyId || typeof partyId !== "string") return { status: "none", query: "" };
+  const parties = await activeParties(businessId);
+  const party = parties.find((row) => row.id === partyId);
+  if (!party) return { status: "none", query: partyId };
+  return { status: "resolved", query: party.name, basis: "exact", party: toCandidate(party) };
 }
 
 export async function resolveParty(

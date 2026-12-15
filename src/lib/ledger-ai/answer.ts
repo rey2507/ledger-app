@@ -27,30 +27,68 @@ import {
 } from "../ai/config";
 import { getDashboard } from "../queries/dashboard";
 import { outstandingOf } from "../queries/parties";
+import { resolveParty, type Resolution } from "../parties/resolve";
 import { businessDate } from "../timezone";
 import { formatDate, getTranslator, type Locale } from "../i18n";
 import { formatMoney } from "../money";
 import { answerQuestion, type AssistantReply } from "../assistant/answers";
 import type { AiEnv } from "../ai/config";
 import { collectFacts, type FactSet } from "./facts";
-import { cleanReply, replyIsGrounded, replyShapeOk, type Grounding } from "./guard";
-import { parseLedgerQuestion, type LedgerIntent } from "./intent";
+import {
+  cleanReply,
+  replyClaimsAction,
+  replyIsGrounded,
+  replyShapeOk,
+  type Grounding,
+} from "./guard";
 import { detectQuestionLanguage, languageNameFor } from "./language";
-import { previousRange, rangeFor, type DateRange } from "./period";
+import { previousRange, type DateRange } from "./period";
+import {
+  ledgerMessage,
+  ledgerTranslator,
+  resolveLedgerLanguage,
+  toLedgerLanguage,
+  type LedgerLanguage,
+  type MessageKey,
+} from "./multilingual";
+import { followUpPlan, planDateRange, planFromRules, type PlanIntent, type QueryPlan } from "./plan";
+import { planFromModel } from "./plan-model";
+import { lastPlan, type ContextState } from "./context";
+import {
+  classificationHints,
+  duplicateCandidates,
+  reconciliationFacts,
+  searchTransactions,
+  unmatchedStatementLines,
+  type ClassificationHint,
+  type DuplicateGroup,
+  type ReconciliationFacts,
+  type ReusedReference,
+  type SearchRow,
+  type UnmatchedRow,
+} from "./retrieve";
 
 export interface LedgerAnswerMeta {
   source: "model" | "rules";
   /** Present only when a model produced the text. */
   model?: string;
-  intent: LedgerIntent;
+  intent: PlanIntent;
   language: string;
   period: string;
   reason?: string;
+  /** `rules`, `model` or `followup` read the plan. */
+  planSource?: "rules" | "model" | "followup";
+  /** Provider calls this answer actually made. Never a promise of a call. */
+  modelCalls?: number;
+  /** Short codes only: no prompt, reply or token. */
+  diagnostics?: { planModel?: string; explain?: string };
 }
 
 export interface LedgerAnswer {
   reply: AssistantReply;
   meta: LedgerAnswerMeta;
+  /** The validated plan, for a caller that wants to store the context. */
+  plan?: QueryPlan;
 }
 
 function money(minor: number, locale: Locale): string {
@@ -61,19 +99,22 @@ function signedMoney(minor: number, locale: Locale): string {
   return minor < 0 ? `−${money(Math.abs(minor), locale)}` : money(minor, locale);
 }
 
-function isHindi(locale: Locale, language: string): boolean {
-  return locale === "hi" || language === "hi" || language === "hi-Latn";
+/** Translator for the fixed Ledger AI text in the selected language. */
+function answerTranslator(locale: Locale, language: string) {
+  const base = getTranslator(locale);
+  return ledgerTranslator(resolveLedgerLanguage(language, locale, null), (key, vars) =>
+    base(key as Parameters<typeof base>[0], vars),
+  );
 }
 
 /** Fixed sentences used when the model is unavailable, wrong or skipped. */
 export function rulesAnswer(
   facts: FactSet,
-  intent: LedgerIntent,
+  intent: PlanIntent,
   locale: Locale,
   language: string,
 ): AssistantReply {
-  const t = getTranslator(locale);
-  const hi = isHindi(locale, language);
+  const t = answerTranslator(locale, language);
   const m = (value: number) => money(value, locale);
   const from = formatDate(facts.range.from, locale);
   const to = formatDate(facts.range.to, locale);
@@ -86,11 +127,7 @@ export function rulesAnswer(
   // came in. The sentence then carries the sign and says a reversal is
   // included, rather than reporting the absolute value as money received.
   const reversed = facts.received < 0 || facts.paid < 0;
-  const reversalNote = reversed
-    ? hi
-      ? " इस अवधि में एक रिवर्सल शामिल है, इसलिए राशि ऋणात्मक है।"
-      : " A reversal is included in this period, so the figure is negative."
-    : "";
+  const reversal = reversed ? t("ledger.reversal") : "";
 
   const flowIntent =
     intent === "received" ||
@@ -100,47 +137,49 @@ export function rulesAnswer(
     intent === "biggest_expenses";
 
   if (facts.empty && flowIntent) {
-    return {
-      text: hi
-        ? `${range} के बीच कोई प्रविष्टि दर्ज नहीं है, इसलिए इस अवधि का कोई आंकड़ा नहीं है।`
-        : `There are no posted entries between ${from} and ${to}, so there is no figure to report for that period.`,
-      action: transactions,
-    };
+    return { text: t("ledger.emptyFlow", { from, to }), action: transactions };
   }
 
   switch (intent) {
     case "received":
       return {
-        text: hi
-          ? `${range} में नकद आय ${signedMoney(facts.received, locale)} और नकद भुगतान ${signedMoney(facts.paid, locale)} रहा। शुद्ध नकद ${signedMoney(facts.net, locale)}।${reversalNote}`
-          : `Between ${range}, cash in was ${signedMoney(facts.received, locale)} and cash out was ${signedMoney(facts.paid, locale)}. Net cash movement was ${signedMoney(facts.net, locale)}.${reversalNote}`,
+        text: t("ledger.received", {
+          range,
+          received: signedMoney(facts.received, locale),
+          paid: signedMoney(facts.paid, locale),
+          net: signedMoney(facts.net, locale),
+          reversal,
+        }),
         action: reports,
       };
     case "spent":
       return {
-        text: hi
-          ? `${range} में नकद भुगतान ${signedMoney(facts.paid, locale)} और नकद आय ${signedMoney(facts.received, locale)} रहा।${reversalNote}`
-          : `Cash paid was ${signedMoney(facts.paid, locale)} between ${range}, and cash in was ${signedMoney(facts.received, locale)}.${reversalNote}`,
+        text: t("ledger.spent", {
+          range,
+          paid: signedMoney(facts.paid, locale),
+          received: signedMoney(facts.received, locale),
+          reversal,
+        }),
         action: reports,
       };
-    case "profit": {
-      const lines = hi
-        ? `${range} में बहीखाते के अनुसार आय ${m(facts.income)} और खर्च ${m(facts.expenses)} है, इसलिए मुनाफ़ा ${signedMoney(facts.profit, locale)} है।`
-        : `For ${range} the ledger shows income of ${m(facts.income)} and expenses of ${m(facts.expenses)}, so profit is ${signedMoney(facts.profit, locale)} on an accrual basis.`;
-      return { text: lines, action: reports };
-    }
+    case "profit":
+      return {
+        text: t("ledger.profit", {
+          range,
+          income: m(facts.income),
+          expenses: m(facts.expenses),
+          profit: signedMoney(facts.profit, locale),
+        }),
+        action: reports,
+      };
     case "receivable": {
       if (facts.receivables <= 0 && facts.customerAdvances <= 0) {
         return { text: t("assistant.answer.receivableNone"), action: customers };
       }
       const top = facts.topCustomers[0];
-      const base = hi
-        ? `ग्राहकों से कुल ${m(facts.receivables)} मिलना है।`
-        : `Customers owe you ${m(facts.receivables)} in total.`;
+      const base = t("assistant.answer.receivable", { amount: m(facts.receivables) });
       const extra = top
-        ? hi
-          ? ` सबसे अधिक ${m(top.minor)} ${top.name} से मिलना है।`
-          : ` ${top.name} owes the most at ${m(top.minor)}.`
+        ? ` ${t("assistant.answer.receivableTop", { name: top.name, amount: m(top.minor) })}`
         : "";
       return { text: `${base}${extra}`, action: customers };
     }
@@ -149,13 +188,9 @@ export function rulesAnswer(
         return { text: t("assistant.answer.payableNone"), action: suppliers };
       }
       const top = facts.topSuppliers[0];
-      const base = hi
-        ? `आपूर्तिकर्ताओं को कुल ${m(facts.payables)} देना है।`
-        : `You owe suppliers ${m(facts.payables)} in total.`;
+      const base = t("assistant.answer.payable", { amount: m(facts.payables) });
       const extra = top
-        ? hi
-          ? ` सबसे अधिक ${m(top.minor)} ${top.name} को देना है।`
-          : ` ${top.name} is the largest at ${m(top.minor)}.`
+        ? ` ${t("assistant.answer.payableTop", { name: top.name, amount: m(top.minor) })}`
         : "";
       return { text: `${base}${extra}`, action: suppliers };
     }
@@ -163,66 +198,65 @@ export function rulesAnswer(
       const balances = facts.balances;
       if (!balances) return { text: t("assistant.unavailable"), action: reports };
       return {
-        text: hi
-          ? `दर्ज शेष कुल ${m(balances.totalMinor)} है: ${m(balances.cashMinor)} नकद और ${m(balances.bankMinor)} बैंक या UPI में।`
-          : `Recorded balances total ${m(balances.totalMinor)}: ${m(balances.cashMinor)} in cash and ${m(balances.bankMinor)} in bank or UPI accounts.`,
+        text: t("assistant.answer.balances", {
+          total: m(balances.totalMinor),
+          cash: m(balances.cashMinor),
+          bank: m(balances.bankMinor),
+        }),
         action: reports,
       };
     }
     case "biggest_expenses": {
       if (facts.topExpenses.length === 0) {
-        return {
-          text: hi
-            ? `${range} में कोई खर्च दर्ज नहीं है।`
-            : `No expense is recorded between ${from} and ${to}.`,
-          action: reports,
-        };
+        return { text: t("ledger.biggestNone", { from, to }), action: reports };
       }
       const [first, second] = facts.topExpenses;
-      const base = hi
-        ? `सबसे बड़ा खर्च ${first.name} का ${m(first.minor)} है`
-        : `Your biggest expense was ${first.name} at ${m(first.minor)}`;
+      const base = t("ledger.biggest", { name: first.name, amount: m(first.minor) });
       const extra = second
-        ? hi
-          ? `, उसके बाद ${second.name} का ${m(second.minor)}।`
-          : `, followed by ${second.name} at ${m(second.minor)}.`
+        ? t("ledger.biggestSecond", { name: second.name, amount: m(second.minor) })
         : ".";
       return { text: `${base}${extra}`, action: reports };
     }
     case "compare": {
       const previous = facts.previous;
       if (!previous) return { text: t("assistant.unavailable"), action: reports };
-      const change = facts.received - previous.received;
       return {
-        text: hi
-          ? `इस अवधि में नकद आय ${signedMoney(facts.received, locale)} रही, पिछली अवधि में ${signedMoney(previous.received, locale)}। अंतर ${signedMoney(change, locale)} है।`
-          : `Cash in was ${signedMoney(facts.received, locale)} in this period and ${signedMoney(previous.received, locale)} in the previous one. That is a change of ${signedMoney(change, locale)}.`,
+        text: t("ledger.compare", {
+          received: signedMoney(facts.received, locale),
+          previous: signedMoney(previous.received, locale),
+          change: signedMoney(facts.received - previous.received, locale),
+        }),
         action: reports,
       };
     }
     case "pending": {
-      const count = facts.pending.bills.length;
       if (facts.pending.totalMinor <= 0) {
-        return {
-          text: hi
-            ? "अभी कोई बिल बाकी नहीं है।"
-            : "No bill is pending right now.",
-          action: transactions,
-        };
+        return { text: t("ledger.pendingNone"), action: transactions };
       }
       return {
-        text: hi
-          ? `${count} बिल बाकी हैं, कुल ${m(facts.pending.totalMinor)}। इनमें ${facts.pending.overdueCount} अतिदेय हैं।`
-          : `${count} bills are pending, totalling ${m(facts.pending.totalMinor)}. ${facts.pending.overdueCount} of them are overdue.`,
+        text: t("ledger.pending", {
+          count: facts.pending.bills.length,
+          total: m(facts.pending.totalMinor),
+          overdue: facts.pending.overdueCount,
+        }),
         action: transactions,
       };
     }
     case "summary": {
-      const balances = facts.balances;
+      const balances = facts.balances
+        ? t("ledger.summaryBalances", { total: m(facts.balances.totalMinor) })
+        : "";
       return {
-        text: hi
-          ? `${range} में नकद आय ${signedMoney(facts.received, locale)} और नकद भुगतान ${signedMoney(facts.paid, locale)}। मुनाफ़ा ${signedMoney(facts.profit, locale)}, ग्राहकों से ${m(facts.receivables)} मिलना और आपूर्तिकर्ताओं को ${m(facts.payables)} देना है।${balances ? ` उपलब्ध शेष ${m(balances.totalMinor)} है।` : ""}${reversalNote}`
-          : `Between ${range}, cash in was ${signedMoney(facts.received, locale)} and cash out was ${signedMoney(facts.paid, locale)}. Profit was ${signedMoney(facts.profit, locale)}. Customers owe ${m(facts.receivables)} and you owe suppliers ${m(facts.payables)}.${balances ? ` Recorded balances total ${m(balances.totalMinor)}.` : ""}${reversalNote}`,
+        text: t("ledger.summary", {
+          range,
+          received: signedMoney(facts.received, locale),
+          paid: signedMoney(facts.paid, locale),
+          profit: signedMoney(facts.profit, locale),
+          receivables: m(facts.receivables),
+          payables: m(facts.payables),
+          balances,
+          reversal,
+        }),
         action: reports,
       };
     }
@@ -336,6 +370,8 @@ export async function explainFacts(
     config?: AiConfig;
     binding?: AiBinding | null;
     fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
+    /** Claims a provider slot. Called only when a call is about to be sent. */
+    beforeCall?: () => Promise<boolean>;
   } = {},
 ): Promise<{ ok: true; text: string; model: string } | { ok: false; reason: string }> {
   let config = deps.config;
@@ -345,6 +381,9 @@ export async function explainFacts(
   }
   if (!aiConfigured(config)) {
     return { ok: false, reason: config.mode === "unconfigured" ? config.reason : "not_configured" };
+  }
+  if (deps.beforeCall && !(await deps.beforeCall())) {
+    return { ok: false, reason: "budget" };
   }
 
   const result = await callAi(
@@ -373,7 +412,162 @@ export async function explainFacts(
   if (!replyShapeOk(text) || !replyIsGrounded(text, groundingFor(input.facts))) {
     return { ok: false, reason: "ungrounded" };
   }
+  // A grounded number does not make a write claim true. The assistant is
+  // read-only, so any claim to have changed the books is refused.
+  if (replyClaimsAction(text)) return { ok: false, reason: "action_claim" };
   return { ok: true, text, model: result.model };
+}
+
+function amount(minor: number, locale: Locale): string {
+  return formatMoney(minor, locale, { decimals: false });
+}
+
+function searchAnswer(
+  rows: SearchRow[],
+  truncated: boolean,
+  locale: Locale,
+  language: string,
+): AssistantReply {
+  const t = answerTranslator(locale, language);
+  const action = { href: "/transactions", label: t("ledger.activity") };
+  if (rows.length === 0) return { text: t("ledger.searchNone"), action };
+  const first = rows[0];
+  const line = `${amount(first.amountMinor, locale)} · ${first.date}${first.partyName ? ` · ${first.partyName}` : ""}`;
+  const word = rows.length === 1 ? t("ledger.searchEntryOne") : t("ledger.searchEntryMany");
+  const head = t("ledger.searchHead", {
+    count: rows.length,
+    word,
+    more: truncated ? t("ledger.searchMore") : "",
+  });
+  const tail = t("ledger.mostRecent", { line });
+  return { text: `${head}${tail}`, action };
+}
+
+function unmatchedAnswer(
+  rows: UnmatchedRow[],
+  truncated: boolean,
+  locale: Locale,
+  language: string,
+): AssistantReply {
+  const t = answerTranslator(locale, language);
+  const action = { href: "/upi/import", label: t("ledger.bankStatements") };
+  if (rows.length === 0) return { text: t("ledger.unmatchedNone"), action };
+  const total = rows.reduce((sum, row) => sum + row.amountMinor, 0);
+  const first = rows[0];
+  const line = `${amount(first.amountMinor, locale)} · ${first.date}${first.counterparty ? ` · ${first.counterparty}` : ""}`;
+  return {
+    text: t("ledger.unmatched", {
+      count: rows.length,
+      more: truncated ? t("ledger.searchMore") : "",
+      total: amount(total, locale),
+      line,
+    }),
+    action,
+  };
+}
+
+function duplicateAnswer(
+  groups: DuplicateGroup[],
+  references: ReusedReference[],
+  locale: Locale,
+  language: string,
+): AssistantReply {
+  const t = answerTranslator(locale, language);
+  const action = { href: "/transactions", label: t("ledger.activity") };
+  if (groups.length === 0 && references.length === 0) {
+    return { text: t("ledger.duplicateNone"), action };
+  }
+  const parts: string[] = [];
+  if (groups.length > 0) {
+    const first = groups[0];
+    parts.push(
+      t("ledger.duplicateGroups", {
+        count: groups.length,
+        amount: amount(first.amountMinor, locale),
+        date: first.date,
+        times: first.count,
+      }),
+    );
+  }
+  if (references.length > 0) {
+    const first = references[0];
+    parts.push(
+      t("ledger.duplicateRefs", {
+        count: references.length,
+        ref: first.reference,
+        times: first.count,
+      }),
+    );
+  }
+  parts.push(t("ledger.duplicateNote"));
+  return { text: parts.join(" "), action };
+}
+
+function classificationAnswer(
+  hints: ClassificationHint[],
+  partyText: string | null,
+  locale: Locale,
+  language: string,
+): AssistantReply {
+  const t = answerTranslator(locale, language);
+  const action = { href: "/transactions", label: t("ledger.activity") };
+  if (hints.length === 0) return { text: t("ledger.classificationNone"), action };
+  const [first, second] = hints;
+  const who = partyText ? `${partyText}: ` : "";
+  const body = t("ledger.classification", { category: first.category, count: first.count });
+  const extra = second
+    ? t("ledger.classificationNext", { category: second.category, count: second.count })
+    : "";
+  const note = t("ledger.classificationNote");
+  return { text: `${who}${body}${extra}${note}`, action };
+}
+
+/** The list of people a name could mean, or the fixed "not found" sentence. */
+function partyClarifyAnswer(
+  resolution: Extract<Resolution, { status: "none" | "ambiguous" }>,
+  locale: Locale,
+  language: string,
+  action: { href: string; label: string },
+): AssistantReply {
+  const t = answerTranslator(locale, language);
+  if (resolution.status === "none") {
+    return { text: t("assistant.answer.partyNone", { name: resolution.query }), action };
+  }
+  const options = resolution.candidates.slice(0, 5).map((candidate) => ({
+    id: candidate.id,
+    name: candidate.name,
+    kind: candidate.kind,
+  }));
+  const names = options.map((option) => option.name).join(", ");
+  return {
+    text: t("assistant.answer.partyAmbiguous", { name: resolution.query, names }),
+    action,
+    clarify: { kind: "party", options },
+  };
+}
+
+function reconciliationAnswer(
+  facts: ReconciliationFacts,
+  locale: Locale,
+  language: string,
+): AssistantReply {
+  const t = answerTranslator(locale, language);
+  const action = { href: "/upi/import", label: t("ledger.bankStatements") };
+  return {
+    text: [
+      t("ledger.reconcileUnmatched", {
+        count: facts.unmatchedLines,
+        total: amount(facts.unmatchedMinor, locale),
+      }),
+      t("ledger.reconcileMatched", { count: facts.matchedLines }),
+      t("ledger.reconcileEvidence", {
+        authoritative: facts.authoritativeEntries,
+        declared: facts.declaredEntries,
+        unverified: facts.unverifiedEntries,
+      }),
+    ].join(" "),
+    action,
+  };
 }
 
 export async function answerLedgerQuestion(
@@ -387,31 +581,116 @@ export async function answerLedgerQuestion(
     today?: string;
     /** False when the daily spend limit is already used up. */
     allowModel?: boolean;
+    /** A person the owner picked from a clarification list. Checked by the caller. */
+    selectedPartyId?: string | null;
     env?: AiEnv;
+    /** A short-lived conversation context, already opened and bound. */
+    context?: ContextState | null;
   },
   deps: {
     config?: AiConfig;
     binding?: AiBinding | null;
     fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
     /** Tests only: skip the database and supply facts directly. */
-    factsOverride?: (intent: LedgerIntent, range: DateRange) => Promise<FactSet>;
+    factsOverride?: (intent: PlanIntent, range: DateRange) => Promise<FactSet>;
+    /** Claims one provider slot. Called only when a call is about to be made. */
+    claim?: () => Promise<boolean>;
   } = {},
 ): Promise<LedgerAnswer> {
-  const parsed = parseLedgerQuestion(input.question);
   const detected = input.language || detectQuestionLanguage(input.question).code;
   const today = input.today ?? businessDate(new Date(), input.timeZone);
-  const language = detected;
+  const language = resolveLedgerLanguage(input.language, input.locale, detected);
+  const responseLocale = (toLedgerLanguage(language) ?? input.locale) as Locale;
+  const base = getTranslator(responseLocale);
+  const t = ledgerTranslator(language, (key, vars) =>
+    base(key as Parameters<typeof base>[0], vars),
+  );
 
-  if (parsed.intent === "greeting") {
-    const t = getTranslator(input.locale);
+  // One claim per provider call, made at the moment of the call. A plan read by
+  // the rules costs nothing, and a second call is a second claim.
+  let modelCalls = 0;
+  const claimModel = async (): Promise<boolean> => {
+    if (input.allowModel === false) return false;
+    if (deps.claim) {
+      const ok = await deps.claim();
+      if (ok) modelCalls += 1;
+      return ok;
+    }
+    if (modelCalls >= 1) return false;
+    modelCalls += 1;
+    return true;
+  };
+
+  // 1. The rules read the question.
+  let result = planFromRules(input.question, today);
+  let planSource: "rules" | "model" | "followup" = "rules";
+
+  // 2. A short follow-up may reuse the last plan and change only the period.
+  if (!result.ok && input.context) {
+    const follow = followUpPlan(lastPlan(input.context), input.question, today);
+    if (follow.ok) {
+      result = follow;
+      planSource = "followup";
+    }
+  }
+
+  // 3. A model may try, but only to produce this same object.
+  let modelProblem: string | undefined;
+  if (!result.ok) {
+    const modelled = await planFromModel(
+      { question: input.question, today, language },
+      {
+        config: deps.config,
+        binding: deps.binding,
+        fetchImpl: deps.fetchImpl,
+        env: input.env,
+        beforeCall: claimModel,
+      },
+    );
+    if (modelled.ok) {
+      result = modelled;
+      planSource = "model";
+    } else {
+      modelProblem = modelled.detail ?? modelled.reason;
+    }
+  }
+
+  // 4. Nothing read it. Say the fixed sentence and do not guess.
+  if (!result.ok) {
     return {
-      reply: { text: t("assistant.answer.greeting") },
-      meta: { source: "rules", intent: parsed.intent, language, period: "month" },
+      reply: { text: t("assistant.fallback"), action: { href: "/reports", label: t("nav.reports") } },
+      meta: {
+        source: "rules",
+        intent: "unknown",
+        language,
+        period: "month",
+        reason: input.allowModel === false ? "budget" : modelProblem ?? result.reason,
+        planSource: "rules",
+        modelCalls,
+        diagnostics: modelProblem ? { planModel: modelProblem } : undefined,
+      },
     };
   }
 
-  if (parsed.intent === "record") {
-    const t = getTranslator(input.locale);
+  // A person picked from the clarification list is used as an id. The caller
+  // checks that the id belongs to this business before it reaches this point.
+  let plan = result.plan;
+  if (
+    input.selectedPartyId &&
+    (plan.intent === "party" || plan.intent === "search_transactions" || plan.intent === "suggest_classification")
+  ) {
+    plan = { ...plan, party: { ...plan.party, partyId: input.selectedPartyId } };
+  }
+
+  if (plan.intent === "greeting") {
+    return {
+      reply: { text: t("assistant.answer.greeting") },
+      meta: { source: "rules", intent: plan.intent, language, period: "month", planSource },
+      plan,
+    };
+  }
+
+  if (plan.intent === "record") {
     return {
       reply: {
         text: t("assistant.answer.prepare"),
@@ -420,86 +699,157 @@ export async function answerLedgerQuestion(
           label: t("assistant.answer.prepareAction"),
         },
       },
-      meta: { source: "rules", intent: parsed.intent, language, period: parsed.period },
+      meta: { source: "rules", intent: plan.intent, language, period: "month", planSource },
+      plan,
     };
   }
 
-  if (parsed.intent === "party" || parsed.intent === "verification") {
-    // The existing resolver reads one business, never guesses between two
-    // people, and never borrows another tenant's balance.
+  // 5. A person or the evidence behind entries. The resolver is the same one
+  // the contact screens use, and it never guesses between two people.
+  if (plan.intent === "party" || plan.intent === "verification") {
     const dashboard = await getDashboard(input.businessId, input.timeZone);
     const topCustomer = dashboard.topCustomers[0];
     const topSupplier = dashboard.topSuppliers[0];
-    const reply = await answerQuestion(input.question, {
-      businessId: input.businessId,
-      locale: input.locale,
-      today,
-      timeZone: input.timeZone,
-      summary: {
-        from: dashboard.from,
-        to: dashboard.to,
-        received: dashboard.received,
-        paid: dashboard.paid,
-        net: dashboard.net,
-        income: dashboard.incomeBooked,
-        expenses: dashboard.expenseBooked,
-        profit: dashboard.profit,
-        receivable: dashboard.receivable,
-        payable: dashboard.payable,
-        customerAdvances: dashboard.customerAdvances,
-        supplierAdvances: dashboard.supplierAdvances,
-        cashMinor: dashboard.cashMinor,
-        bankMinor: dashboard.bankMinor,
-        totalMinor: dashboard.totalMinor,
-        monthEntries: dashboard.monthEntries,
-        verifiedEntries: dashboard.verifiedEntries,
-        verifiedValue: dashboard.verifiedValue,
-        declaredClaims: dashboard.declaredClaims,
-        unverifiedEntries: dashboard.unverifiedEntries,
-        topCustomer: topCustomer
-          ? { name: topCustomer.name, outstanding: outstandingOf(topCustomer) }
-          : null,
-        topSupplier: topSupplier
-          ? { name: topSupplier.name, outstanding: outstandingOf(topSupplier) }
-          : null,
+    const reply = await answerQuestion(
+      input.question,
+      {
+        businessId: input.businessId,
+        locale: responseLocale,
+        today,
+        timeZone: input.timeZone,
+        language,
+        summary: {
+          from: dashboard.from,
+          to: dashboard.to,
+          received: dashboard.received,
+          paid: dashboard.paid,
+          net: dashboard.net,
+          income: dashboard.incomeBooked,
+          expenses: dashboard.expenseBooked,
+          profit: dashboard.profit,
+          receivable: dashboard.receivable,
+          payable: dashboard.payable,
+          customerAdvances: dashboard.customerAdvances,
+          supplierAdvances: dashboard.supplierAdvances,
+          cashMinor: dashboard.cashMinor,
+          bankMinor: dashboard.bankMinor,
+          totalMinor: dashboard.totalMinor,
+          monthEntries: dashboard.monthEntries,
+          verifiedEntries: dashboard.verifiedEntries,
+          verifiedValue: dashboard.verifiedValue,
+          declaredClaims: dashboard.declaredClaims,
+          unverifiedEntries: dashboard.unverifiedEntries,
+          topCustomer: topCustomer
+            ? { name: topCustomer.name, outstanding: outstandingOf(topCustomer) }
+            : null,
+          topSupplier: topSupplier
+            ? { name: topSupplier.name, outstanding: outstandingOf(topSupplier) }
+            : null,
+        },
       },
-    });
+      { plan },
+    );
     return {
       reply,
-      meta: { source: "rules", intent: parsed.intent, language, period: parsed.period },
+      meta: { source: "rules", intent: plan.intent, language, period: plan.range.kind, planSource },
+      plan,
     };
   }
 
-  const range = rangeFor(parsed.period, today);
-  const needsPrevious = parsed.intent === "compare";
+  // 6. Read-only retrieval. These rows never reach a model and never change a row.
+  if (plan.intent === "search_transactions") {
+    // The words must name a person in this business before any row is read. An
+    // unknown name never becomes "show everything".
+    if (!plan.party.partyId && plan.party.text) {
+      const side = plan.party.side === "either" ? undefined : plan.party.side;
+      const resolution = await resolveParty(input.businessId, plan.party.text, side);
+      if (resolution.status === "resolved") {
+        plan = {
+          ...plan,
+          party: { ...plan.party, partyId: resolution.party.id, side: resolution.party.kind },
+        };
+      } else {
+        return {
+          reply: partyClarifyAnswer(resolution, responseLocale, language, {
+            href: "/transactions",
+            label: t("nav.transactions"),
+          }),
+          meta: { source: "rules", intent: plan.intent, language, period: plan.range.kind, planSource, modelCalls },
+          plan,
+        };
+      }
+    }
+    const found = await searchTransactions(input.businessId, plan, today);
+    return {
+      reply: searchAnswer(found.rows, found.truncated, responseLocale, language),
+      meta: { source: "rules", intent: plan.intent, language, period: plan.range.kind, planSource },
+      plan,
+    };
+  }
+  if (plan.intent === "unmatched_payments") {
+    const found = await unmatchedStatementLines(input.businessId, plan, today);
+    return {
+      reply: unmatchedAnswer(found.rows, found.truncated, responseLocale, language),
+      meta: { source: "rules", intent: plan.intent, language, period: plan.range.kind, planSource },
+      plan,
+    };
+  }
+  if (plan.intent === "duplicate_candidates") {
+    const found = await duplicateCandidates(input.businessId, today);
+    return {
+      reply: duplicateAnswer(found.groups, found.references, responseLocale, language),
+      meta: { source: "rules", intent: plan.intent, language, period: plan.range.kind, planSource },
+      plan,
+    };
+  }
+  if (plan.intent === "suggest_classification") {
+    const hints = await classificationHints(input.businessId, plan.party.partyId, today);
+    return {
+      reply: classificationAnswer(hints, plan.party.text, responseLocale, language),
+      meta: { source: "rules", intent: plan.intent, language, period: plan.range.kind, planSource },
+      plan,
+    };
+  }
+  if (plan.intent === "explain_reconciliation") {
+    const facts = await reconciliationFacts(input.businessId);
+    return {
+      reply: reconciliationAnswer(facts, responseLocale, language),
+      meta: { source: "rules", intent: plan.intent, language, period: plan.range.kind, planSource },
+      plan,
+    };
+  }
+
+  // 7. A total for a period. The figures come from the ledger, never a model.
+  const range = planDateRange(plan, today);
+  const needsPrevious = plan.intent === "compare";
   const facts = deps.factsOverride
-    ? await deps.factsOverride(parsed.intent, range)
+    ? await deps.factsOverride(plan.intent, range)
     : await collectFacts({
         businessId: input.businessId,
         timeZone: input.timeZone,
         today,
-        intent: parsed.intent,
+        intent: plan.intent,
         range,
         previousRange: needsPrevious ? previousRange(range) : null,
       });
 
-  const fallback = rulesAnswer(facts, parsed.intent, input.locale, language);
+  const fallback = rulesAnswer(facts, plan.intent, responseLocale, language);
   const baseMeta = {
-    intent: parsed.intent,
+    intent: plan.intent,
     language,
     period: range.kind,
+    planSource,
   };
 
   const flowIntent =
-    parsed.intent === "received" ||
-    parsed.intent === "spent" ||
-    parsed.intent === "profit" ||
-    parsed.intent === "compare" ||
-    parsed.intent === "biggest_expenses";
+    plan.intent === "received" ||
+    plan.intent === "spent" ||
+    plan.intent === "profit" ||
+    plan.intent === "compare" ||
+    plan.intent === "biggest_expenses";
 
   if (
-    input.allowModel === false ||
-    parsed.intent === "unknown" ||
+    plan.confidence < 0.5 ||
     (facts.empty && flowIntent) ||
     // A reversal makes receipts or payments negative. A model can invert that
     // sign in prose, and a wrong sign is worse than the fixed sentence.
@@ -511,23 +861,39 @@ export async function answerLedgerQuestion(
       meta: {
         source: "rules",
         ...baseMeta,
-        reason: input.allowModel === false ? "budget" : "deterministic",
+        reason: "deterministic",
+        modelCalls,
       },
+      plan,
     };
   }
 
   const explained = await explainFacts(
-    { question: input.question, facts, locale: input.locale, language },
-    deps,
+    { question: input.question, facts, locale: responseLocale, language },
+    { ...deps, beforeCall: claimModel },
   );
   if (!explained.ok) {
     return {
       reply: fallback,
-      meta: { source: "rules", ...baseMeta, reason: explained.reason },
+      meta: {
+        source: "rules",
+        ...baseMeta,
+        reason: explained.reason,
+        modelCalls,
+        diagnostics: { explain: explained.reason },
+      },
+      plan,
     };
   }
   return {
     reply: { text: explained.text, action: fallback.action },
-    meta: { source: "model", model: explained.model, ...baseMeta },
+    meta: {
+      source: "model",
+      model: explained.model,
+      ...baseMeta,
+      modelCalls,
+      diagnostics: modelProblem ? { planModel: modelProblem } : undefined,
+    },
+    plan,
   };
 }

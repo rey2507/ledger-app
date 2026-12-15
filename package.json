@@ -20,6 +20,8 @@
     "test:ledger-ai": "node qa/ledger-ai-tests.cjs",
     "test:languages": "node qa/language-capability-tests.cjs",
     "test:ledger-ai-m2": "node qa/ledger-ai-m2-tests.cjs",
+    "test:ledger-ai-plan": "node qa/ledger-ai-plan-tests.cjs",
+    "test:ledger-ai-multilingual": "node qa/ledger-ai-multilingual-tests.cjs",
     "test:ui": "playwright test --config qa/visual/playwright.config.ts",
     "test:ui:update": "playwright test --config qa/visual/playwright.config.ts --update-snapshots",
     "backup": "node scripts/backup.mjs",

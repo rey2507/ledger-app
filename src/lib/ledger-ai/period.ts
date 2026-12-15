@@ -15,7 +15,9 @@ export type PeriodKind =
   | "last_month"
   | "year"
   | "all"
-  | "default";
+  | "default"
+  /** A date range the person said, or a count of days. */
+  | "custom";
 
 export interface DateRange {
   from: string;
@@ -115,6 +117,8 @@ export function periodLabel(kind: PeriodKind): string {
       return "this year";
     case "all":
       return "all recorded entries";
+    case "custom":
+      return "that period";
     default:
       return "this month";
   }

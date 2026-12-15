@@ -68,7 +68,7 @@ function typedGolden(evidence: string): LanguageCapabilities {
 }
 
 const M2_EVIDENCE =
-  "M2 golden set: 20 typed questions across 10 intents and 8 period questions pass (qa/ledger-ai-m2-tests.cjs); other phrasings are untested and no native speaker has reviewed the word list.";
+  "M2 golden set: 20 typed questions across 10 intents and 8 period questions pass (qa/ledger-ai-m2-tests.cjs); Stage 1.3 adds native digit, unit, date and party-name extraction, mixed-language parsing, translated fixed answers and clarification prompts (qa/ledger-ai-multilingual-tests.cjs). Other phrasings are untested and no native speaker has reviewed the word list or translations.";
 
 /** Constitutional order, keyed by ISO 639 code. */
 export const LANGUAGE_CAPABILITIES: Record<string, LanguageCapabilities> = {
